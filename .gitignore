@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Virtual envs
+.env
+.venv/
+venv/
+env/
+*.conda
+
+# Isaac / Omniverse / cache
+.cache/
+.kit/
+.omniverse/
+*.usd~
+*.usdc
+*.usda.tmp
+*.log
+kit_*.log
+
+# Training outputs
+logs/
+tmp/
+runs/
+wandb/
+checkpoints/
+**/checkpoints/
+**/best_agent.pt
+**/agent_*.pt
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+
+# Metrics / analysis outputs
+**/metrics/
+hisaf_train_metrics.csv
+*_metrics.csv
+*.png
+
+# Local large files / third-party assets
+third_party/
+*.tar
+*.tar.gz
+*.zip
+*.7z
+*.rar
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets / local credentials
+*.key
+*.pem
+*.token
+credentials*
+secrets*
