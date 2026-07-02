@@ -13,6 +13,7 @@ mkdir -p tmp/stage_training_logs
 
 MODEL_TYPE="${MODEL_TYPE:-temporal_predictive_lstm}"
 NUM_ENVS="${NUM_ENVS:-1024}"
+TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-Direct-v0}"
 
 # Compatibility aliases:
 #   MAX_ITERATIONS applies to Stage A for single-stage smoke/full training.
@@ -22,8 +23,8 @@ NUM_ENVS="${NUM_ENVS:-1024}"
 STAGE_A_ITERS="${STAGE_A_ITERS:-${MAX_ITERATIONS:-4000}}"
 STAGE_B_ITERS="${STAGE_B_ITERS:-4000}"
 
-STAGE_A_SCENARIOS="${STAGE_A_SCENARIOS:-0,1,2,3}"
-STAGE_B_SCENARIOS="${STAGE_B_SCENARIOS:-0,1,2,3}"
+STAGE_A_SCENARIOS="${STAGE_A_SCENARIOS:-${HISAF_ENABLED_SCENARIOS:-1,2,3,4,5,6,7,8}}"
+STAGE_B_SCENARIOS="${STAGE_B_SCENARIOS:-${HISAF_ENABLED_SCENARIOS:-1,2,3,4,5,6,7,8}}"
 
 STAGE_A_SUFFIX="${STAGE_A_SUFFIX:-${HISAF_EXPERIMENT_SUFFIX:-goal_heading_dynamic_passed_side_danger_lstm}}"
 STAGE_B_SUFFIX="${STAGE_B_SUFFIX:-stageB_dynamic_goaldrive_gated_ep18_roadedge_recovery_sdf_diravoid_metrics_goal05_from_stageA}"
@@ -53,6 +54,8 @@ print_header() {
   echo "ISAACLAB_ROOT=${ISAACLAB_ROOT}"
   echo "MODEL_TYPE=${MODEL_TYPE}"
   echo "NUM_ENVS=${NUM_ENVS}"
+  echo "TASK=${TASK}"
+  echo "HISAF_ENABLED_SCENARIOS=${HISAF_ENABLED_SCENARIOS:-<unset>}"
   echo "STAGE_A_ITERS=${STAGE_A_ITERS}"
   echo "STAGE_B_ITERS=${STAGE_B_ITERS}"
   echo "STAGE_A_SCENARIOS=${STAGE_A_SCENARIOS}"
@@ -74,7 +77,7 @@ run_stage_a() {
   HISAF_EXPERIMENT_SUFFIX="${STAGE_A_SUFFIX}" \
   HISAF_SKRL_DEBUG_NONE=1 \
   "${ISAACLAB_ROOT}/isaaclab.sh" -p scripts/skrl/train.py \
-    --task Isaac-HiSAF-Go2-Avoidance-Direct-v0 \
+    --task "${TASK}" \
     --num_envs "${NUM_ENVS}" \
     --max_iterations "${STAGE_A_ITERS}" \
     --headless \
@@ -117,7 +120,7 @@ run_stage_b() {
   HISAF_EXPERIMENT_SUFFIX="${STAGE_B_SUFFIX}" \
   HISAF_SKRL_DEBUG_NONE=1 \
   "${ISAACLAB_ROOT}/isaaclab.sh" -p scripts/skrl/train.py \
-    --task Isaac-HiSAF-Go2-Avoidance-Direct-v0 \
+    --task "${TASK}" \
     --num_envs "${NUM_ENVS}" \
     --max_iterations "${STAGE_B_ITERS}" \
     --checkpoint "${stage_a_ckpt}" \
@@ -170,6 +173,19 @@ STAGE_A_RUN="$(find_latest_stage_run "${STAGE_A_SUFFIX}" || true)"
 STAGE_B_RUN="$(find_latest_stage_run "${STAGE_B_SUFFIX}" || true)"
 
 echo "============================================================"
+
+# Generate reward visualization plots from recorded RL metrics.
+plot_reward_curves_for_run() {
+  local run_dir="$1"
+  if [ -n "${run_dir:-}" ] && [ -d "${run_dir}/metrics" ]; then
+    python scripts/hisaf/plot_reward_training_curves.py --run-dir "${run_dir}" || true
+  fi
+}
+
+plot_reward_curves_for_run "${STAGE_A_RUN:-}"
+plot_reward_curves_for_run "${STAGE_B_RUN:-}"
+
+
 echo "[HiSAF] Training finished"
 echo "STAGE_A_LOG=${STAGE_A_LOG}"
 echo "STAGE_B_LOG=${STAGE_B_LOG}"

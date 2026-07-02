@@ -2,6 +2,46 @@ from __future__ import annotations
 
 import torch
 
+def _circle_overlap_area(distance: torch.Tensor, r1: torch.Tensor | float, r2: torch.Tensor | float) -> torch.Tensor:
+    """Exact overlap area between two circles.
+
+    Returns area in m^2. Supports tensor distance and scalar/tensor radii.
+    """
+    d = distance.clamp_min(1.0e-6)
+    if not torch.is_tensor(r1):
+        r1 = torch.full_like(d, float(r1))
+    else:
+        r1 = r1.to(device=d.device, dtype=d.dtype)
+    if not torch.is_tensor(r2):
+        r2 = torch.full_like(d, float(r2))
+    else:
+        r2 = r2.to(device=d.device, dtype=d.dtype)
+
+    # No overlap.
+    no_overlap = d >= (r1 + r2)
+
+    # One circle fully inside the other.
+    min_r = torch.minimum(r1, r2)
+    max_r = torch.maximum(r1, r2)
+    full_overlap = d <= (max_r - min_r).clamp_min(0.0)
+
+    # Partial overlap.
+    cos1 = torch.clamp((d * d + r1 * r1 - r2 * r2) / (2.0 * d * r1.clamp_min(1.0e-6)), -1.0, 1.0)
+    cos2 = torch.clamp((d * d + r2 * r2 - r1 * r1) / (2.0 * d * r2.clamp_min(1.0e-6)), -1.0, 1.0)
+    part1 = r1 * r1 * torch.acos(cos1)
+    part2 = r2 * r2 * torch.acos(cos2)
+    heron = torch.clamp(
+        (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2),
+        min=0.0,
+    )
+    partial = part1 + part2 - 0.5 * torch.sqrt(heron)
+
+    full = torch.pi * min_r * min_r
+    area = torch.where(no_overlap, torch.zeros_like(d), torch.where(full_overlap, full, partial))
+    return area
+
+
+
 
 def compute_basic_abs_reward(env) -> torch.Tensor:
     """Basic ABS-style reward for current HiSAF stage.
@@ -60,15 +100,18 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
     reached_goal = goal_dist < float(cfg.reached_goal_radius)
 
     # ------------------------------------------------------------
-    # Dynamic crossing extension.
+    # Dynamic crossing extension with interaction-zone gating.
     #
-    # Use each env's current obstacle position and velocity. The policy is not
-    # forced to always follow the obstacle's passed side: when the robot is
-    # clearly faster and can arrive before the obstacle, front-side passing is
-    # allowed; otherwise rear/passed-side passing is preferred. Ambiguous timing
-    # mainly increases danger-zone pressure instead of imposing a hard side.
+    # Design:
+    # - Observe-but-far zone: dynamic obstacle is path-relevant but farther
+    #   than dynamic_interaction_radius. Encourage goal progress and discourage
+    #   early lateral drift.
+    # - Interaction zone: dist_to_obstacle < dynamic_interaction_radius.
+    #   Activate time-aware front/rear pass reward.
+    # - Near danger zone: dist_to_obstacle < dynamic_near_danger_radius.
+    #   Strong continuous soft penalty, but not a hard terminal threshold.
     # ------------------------------------------------------------
-    is_dynamic = (env.scenario_ids == 3) | (env.scenario_ids == 4) | (env.scenario_ids == 5)
+    is_dynamic = (env.scenario_ids == 3) | (env.scenario_ids == 4) | (env.scenario_ids == 5) | (env.scenario_ids == 8)
 
     rel_obstacle_xy = env.obstacle_pos_w[:, :2] - root_pos[:, :2]
     goal_dir = env.command_dir_w
@@ -87,7 +130,7 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
         obstacle_lateral_speed_abs > float(cfg.dynamic_time_min_obstacle_speed)
     )
 
-    corridor_state = (
+    path_relevant_state = (
         moving_dynamic
         & (obstacle_along_goal > float(cfg.dynamic_time_min_along))
         & (obstacle_along_goal < goal_dist)
@@ -95,6 +138,10 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
         & (torch.abs(obstacle_local_y) <= float(cfg.road_width) * 0.5 + float(cfg.dynamic_time_road_margin))
         & (~reached_goal)
     )
+
+    interaction_radius = float(cfg.dynamic_interaction_radius)
+    interaction_zone = path_relevant_state & (dist_to_obstacle < interaction_radius)
+    observe_but_not_interact = path_relevant_state & (~interaction_zone)
 
     robot_vel_xy = env.robot.data.root_lin_vel_w[:, :2]
     robot_speed_along_goal = torch.sum(robot_vel_xy * goal_dir, dim=-1).clamp_min(
@@ -109,13 +156,14 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
     obstacle_moving_away = obstacle_lateral_signed * obstacle_lateral_speed > 0.0
     time_margin = t_obstacle_to_path - t_robot_to_cross
 
-    front_state = corridor_state & obstacle_closing_path & (time_margin > float(cfg.dynamic_time_front_margin_s))
-    rear_state = corridor_state & (
+    front_state = interaction_zone & obstacle_closing_path & (
+        time_margin > float(cfg.dynamic_time_front_margin_s)
+    )
+    rear_state = interaction_zone & (
         obstacle_moving_away | (time_margin < -float(cfg.dynamic_time_rear_margin_s))
     )
-    uncertain_state = corridor_state & (~front_state) & (~rear_state)
+    uncertain_state = interaction_zone & (~front_state) & (~rear_state)
 
-    # Future side is where the obstacle is moving into. Rear/passed side is opposite.
     front_side_sign = torch.sign(obstacle_lateral_speed)
     rear_side_sign = -torch.sign(obstacle_lateral_speed)
     target_side_sign = torch.where(
@@ -127,6 +175,8 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
 
     step_scale = max(float(cfg.dynamic_time_step_scale), 1.0e-6)
     movement_lateral = torch.sum(movement * lateral_dir, dim=-1)
+    movement_lateral_abs = torch.abs(movement_lateral)
+
     target_side_progress = torch.clamp(movement_lateral * target_side_sign / step_scale, min=0.0, max=1.0)
     wrong_side_progress = torch.clamp(-movement_lateral * target_side_sign / step_scale, min=0.0, max=1.0)
 
@@ -149,9 +199,25 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
         | (env.selected_direction_ids == 6)
         | (env.selected_direction_ids == 7)
     )
+    side_action_selected = positive_y_selected | negative_y_selected
+
     target_side_action = torch.where(target_side_sign > 0.0, positive_y_selected, negative_y_selected)
     wrong_side_action = torch.where(target_side_sign > 0.0, negative_y_selected, positive_y_selected)
 
+    # Outside the 2m interaction zone, do not reward early side avoidance.
+    far_goal_progress_reward = observe_but_not_interact.float() * torch.clamp(
+        progress / step_scale,
+        min=0.0,
+        max=1.0,
+    )
+    far_lateral_action_penalty = observe_but_not_interact.float() * side_action_selected.float()
+    far_lateral_motion_penalty = observe_but_not_interact.float() * torch.clamp(
+        movement_lateral_abs / step_scale,
+        min=0.0,
+        max=1.0,
+    )
+
+    # Inside interaction zone, activate time-aware crossing reward.
     dynamic_time_side_reward = has_target_side.float() * (
         float(cfg.reward_dynamic_time_side_weight) * target_side_progress
         + float(cfg.reward_dynamic_time_side_approach_weight) * target_lane_approach
@@ -169,9 +235,147 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
         max=1.0,
     )
     danger_power = max(float(cfg.dynamic_danger_penalty_power), 1.0)
-    dynamic_danger_gate = corridor_state if bool(cfg.dynamic_danger_path_only) else moving_dynamic
+
+    # Limit dynamic danger pressure to the interaction zone to prevent early
+    # evasive drift before the robot reaches the crossing region.
+    dynamic_danger_gate = interaction_zone if bool(cfg.dynamic_danger_path_only) else moving_dynamic
     dynamic_danger_zone_penalty = dynamic_danger_gate.float() * torch.pow(danger_ratio, danger_power)
     dynamic_uncertain_danger_zone_penalty = uncertain_state.float() * torch.pow(danger_ratio, danger_power)
+
+    near_danger_radius = float(cfg.dynamic_near_danger_radius)
+    near_danger_ratio = torch.clamp(
+        (near_danger_radius - dist_to_obstacle) / max(near_danger_radius, 1.0e-6),
+        min=0.0,
+        max=1.0,
+    )
+    near_danger_power = max(float(cfg.dynamic_near_danger_power), 1.0)
+    near_danger_penalty = path_relevant_state.float() * torch.pow(near_danger_ratio, near_danger_power)
+
+    # ------------------------------------------------------------
+    # Scenario 6: static danger-start escape.
+    # If the robot starts close to a static obstacle, first reward backing away
+    # and increasing obstacle distance. Once escaped, normal progress/avoidance
+    # rewards take over.
+    # ------------------------------------------------------------
+    is_static_danger_start = env.scenario_ids == 6
+    prev_dist_to_obstacle = torch.norm((env.obstacle_pos_w - prev_root_pos)[:, :2], dim=-1)
+    obstacle_dist_delta = dist_to_obstacle - prev_dist_to_obstacle
+    in_static_escape_zone = (
+        is_static_danger_start
+        & env.obstacle_active
+        & (dist_to_obstacle < float(cfg.static_danger_escape_radius))
+        & (~reached_goal)
+    )
+    backward_selected = (
+        (env.selected_direction_ids == 1)
+        | (env.selected_direction_ids == 5)
+        | (env.selected_direction_ids == 7)
+    )
+    forward_selected = (
+        (env.selected_direction_ids == 0)
+        | (env.selected_direction_ids == 4)
+        | (env.selected_direction_ids == 6)
+    )
+    stop_selected = env.selected_direction_ids == 8
+    static_escape_distance_reward = in_static_escape_zone.float() * torch.clamp(
+        obstacle_dist_delta / step_scale,
+        min=0.0,
+        max=1.0,
+    )
+    static_escape_backward_reward = in_static_escape_zone.float() * backward_selected.float()
+    static_escape_forward_penalty = in_static_escape_zone.float() * forward_selected.float()
+    static_escape_stop_penalty = in_static_escape_zone.float() * stop_selected.float()
+
+    # ------------------------------------------------------------
+    # Scenario 7: clear straight strict road.
+    # No obstacle. Reward straight forward motion, penalize lateral/yaw drift and
+    # stricter road boundary violations.
+    # ------------------------------------------------------------
+    is_clear_straight_strict = env.scenario_ids == 7
+    strict_out_of_road = torch.abs(local_y) > float(cfg.strict_clear_road_half_width)
+    max_vx = max(float(cfg.max_command_vx), 1.0e-6)
+    max_vy = max(float(cfg.max_command_vy), 1.0e-6)
+    max_wz = max(float(cfg.max_command_wz), 1.0e-6)
+    clear_straight_forward_reward = is_clear_straight_strict.float() * torch.clamp(
+        env.locomotion_command_w[:, 0] / max_vx,
+        min=0.0,
+        max=1.0,
+    )
+    clear_straight_center_penalty = is_clear_straight_strict.float() * torch.clamp(
+        torch.abs(local_y) / max(float(cfg.strict_clear_road_half_width), 1.0e-6),
+        min=0.0,
+        max=2.0,
+    )
+    clear_straight_lateral_action_penalty = is_clear_straight_strict.float() * (
+        side_action_selected.float()
+        + torch.clamp(torch.abs(env.locomotion_command_w[:, 1]) / max_vy, min=0.0, max=1.0)
+    )
+    clear_straight_yaw_penalty = is_clear_straight_strict.float() * torch.clamp(
+        torch.abs(env.locomotion_command_w[:, 2]) / max_wz,
+        min=0.0,
+        max=1.0,
+    )
+    clear_strict_road_penalty = is_clear_straight_strict.float() * strict_out_of_road.float()
+
+    # ------------------------------------------------------------
+    # Scenario 8 / dynamic auxiliary algorithmic risk reward.
+    # Predict two candidate paths (left/right) over a 2s horizon and compare
+    # circle-overlap area with the moving obstacle. Low-risk side is rewarded;
+    # high-risk side is mildly penalized.
+    # ------------------------------------------------------------
+    risk_state = (
+        is_dynamic
+        & env.obstacle_active
+        & path_relevant_state
+        & (t_robot_to_cross < float(cfg.algo_risk_horizon_s))
+        & (~reached_goal)
+    )
+    dt_s = max(float(cfg.algo_risk_dt_s), 1.0e-3)
+    horizon_s = max(float(cfg.algo_risk_horizon_s), dt_s)
+    n_steps = max(1, int(round(horizon_s / dt_s)))
+    times = torch.arange(1, n_steps + 1, device=root_pos.device, dtype=root_pos.dtype) * dt_s
+
+    robot_radius = float(cfg.algo_robot_radius)
+    obs_radius = logical_radius
+    candidate_forward_speed = torch.clamp(
+        torch.sum(env.robot.data.root_lin_vel_w[:, :2] * goal_dir, dim=-1),
+        min=float(cfg.dynamic_time_min_robot_speed),
+        max=float(cfg.max_command_vx),
+    )
+    candidate_lateral_speed = float(cfg.algo_candidate_lateral_speed)
+
+    left_vel = goal_dir * candidate_forward_speed.unsqueeze(-1) + lateral_dir * candidate_lateral_speed
+    right_vel = goal_dir * candidate_forward_speed.unsqueeze(-1) - lateral_dir * candidate_lateral_speed
+
+    left_risk = torch.zeros_like(dist_to_obstacle)
+    right_risk = torch.zeros_like(dist_to_obstacle)
+    start_xy = root_pos[:, :2]
+    obs_start_xy = env.obstacle_pos_w[:, :2]
+    for t in times:
+        obs_future = obs_start_xy + obstacle_vel_xy * t
+        left_future = start_xy + left_vel * t
+        right_future = start_xy + right_vel * t
+        left_dist = torch.norm(left_future - obs_future, dim=-1)
+        right_dist = torch.norm(right_future - obs_future, dim=-1)
+        left_area = _circle_overlap_area(left_dist, robot_radius, obs_radius)
+        right_area = _circle_overlap_area(right_dist, robot_radius, obs_radius)
+        left_risk = torch.maximum(left_risk, left_area)
+        right_risk = torch.maximum(right_risk, right_area)
+
+    norm_area = torch.pi * min(robot_radius, float(cfg.obstacle_radius_max)) ** 2
+    left_risk_norm = torch.clamp(left_risk / max(norm_area, 1.0e-6), min=0.0, max=1.0)
+    right_risk_norm = torch.clamp(right_risk / max(norm_area, 1.0e-6), min=0.0, max=1.0)
+    risk_diff = torch.abs(left_risk_norm - right_risk_norm)
+
+    left_low_risk = left_risk_norm + float(cfg.algo_risk_margin) < right_risk_norm
+    right_low_risk = right_risk_norm + float(cfg.algo_risk_margin) < left_risk_norm
+
+    selected_low_risk_side = (left_low_risk & positive_y_selected) | (right_low_risk & negative_y_selected)
+    selected_high_risk_side = (left_low_risk & negative_y_selected) | (right_low_risk & positive_y_selected)
+
+    algo_low_risk_reward = risk_state.float() * selected_low_risk_side.float() * torch.clamp(risk_diff, 0.0, 1.0)
+    algo_high_risk_penalty = risk_state.float() * selected_high_risk_side.float() * torch.clamp(risk_diff, 0.0, 1.0)
+    algo_risk_difference_reward = risk_state.float() * torch.clamp(risk_diff, 0.0, 1.0)
 
     reward = (
         float(cfg.reward_progress_weight) * progress
@@ -183,10 +387,26 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
         - float(cfg.reward_out_of_road_weight) * out_of_road.float()
         - float(cfg.reward_fall_weight) * fall_down.float()
         + float(cfg.reward_reached_goal_weight) * reached_goal.float()
+        + float(cfg.reward_far_goal_progress_weight) * far_goal_progress_reward
+        - float(cfg.reward_far_lateral_action_penalty) * far_lateral_action_penalty
+        - float(cfg.reward_far_lateral_motion_penalty) * far_lateral_motion_penalty
         + dynamic_time_side_reward
         - dynamic_wrong_side_penalty
         - float(cfg.reward_dynamic_danger_zone_weight) * dynamic_danger_zone_penalty
         - float(cfg.reward_dynamic_uncertain_danger_zone_weight) * dynamic_uncertain_danger_zone_penalty
+        - float(cfg.reward_near_danger_weight) * near_danger_penalty
+        + float(cfg.reward_static_danger_backward_weight) * static_escape_backward_reward
+        + float(cfg.reward_static_danger_distance_increase_weight) * static_escape_distance_reward
+        - float(cfg.reward_static_danger_forward_penalty) * static_escape_forward_penalty
+        - float(cfg.reward_static_danger_stop_penalty) * static_escape_stop_penalty
+        + float(cfg.reward_clear_straight_vx_weight) * clear_straight_forward_reward
+        - float(cfg.reward_clear_straight_center_weight) * clear_straight_center_penalty
+        - float(cfg.reward_clear_straight_lateral_action_penalty) * clear_straight_lateral_action_penalty
+        - float(cfg.reward_clear_straight_yaw_penalty) * clear_straight_yaw_penalty
+        - float(cfg.reward_clear_strict_road_penalty) * clear_strict_road_penalty
+        + float(cfg.reward_algo_low_risk_side_weight) * algo_low_risk_reward
+        - float(cfg.reward_algo_high_risk_side_penalty) * algo_high_risk_penalty
+        + float(cfg.reward_algo_risk_difference_weight) * algo_risk_difference_reward
     )
 
     return reward

@@ -290,6 +290,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
             "=> trainer.timesteps:",
             agent_cfg["trainer"]["timesteps"],
         )
+    # HiSAF iteration-level metrics:
+    # skrl PPO performs one policy update after `rollouts` env.step calls.
+    # The environment metrics logger uses this value to aggregate env-step
+    # rewards into one row per training iteration.
+    hisaf_rollouts = int(agent_cfg["agent"].get("rollouts", 1))
+    os.environ["HISAF_ITER_ROLLOUTS"] = str(hisaf_rollouts)
+    print(f"[HiSAF] HISAF_ITER_ROLLOUTS={hisaf_rollouts}")
+
     agent_cfg["trainer"]["close_environment_at_exit"] = False
     # configure the ML framework into the global skrl variable
     if args_cli.ml_framework.startswith("jax"):

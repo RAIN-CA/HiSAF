@@ -1,0 +1,339 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers.
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""
+HiSAF checkpoint evaluation script for skrl policies.
+
+This script is intentionally separate from train.py/play.py:
+  - train.py updates parameters.
+  - play.py is primarily interactive/visual validation.
+  - eval.py loads a checkpoint, runs inference only, and writes a machine-readable
+    evaluation JSON for one scenario.
+
+Typical usage is through project-root eval.sh, which runs eval.py over multiple
+scenarios and aggregates a report.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from isaaclab.app import AppLauncher
+
+
+parser = argparse.ArgumentParser(description="Evaluate a HiSAF skrl checkpoint without training.")
+parser.add_argument("--num_envs", type=int, default=512, help="Number of parallel envs.")
+parser.add_argument("--task", type=str, default="Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0", help="Task name.")
+parser.add_argument("--checkpoint", type=str, required=True, help="Path to model checkpoint.")
+parser.add_argument("--steps", type=int, default=100, help="Number of env steps to evaluate.")
+parser.add_argument("--seed", type=int, default=None, help="Environment seed.")
+parser.add_argument("--output_json", type=str, required=True, help="Where to write evaluation JSON.")
+parser.add_argument(
+    "--ml_framework",
+    type=str,
+    default="torch",
+    choices=["torch", "jax", "jax-numpy"],
+    help="ML framework used by skrl.",
+)
+parser.add_argument(
+    "--algorithm",
+    type=str,
+    default="PPO",
+    choices=["AMP", "PPO", "IPPO", "MAPPO"],
+    help="RL algorithm.",
+)
+parser.add_argument(
+    "--agent",
+    type=str,
+    default=None,
+    help="Agent config entry point. Defaults to skrl_cfg_entry_point for PPO.",
+)
+
+AppLauncher.add_app_launcher_args(parser)
+args_cli, hydra_args = parser.parse_known_args()
+
+# Clear argv for Hydra overrides such as env.force_scenario=3.
+sys.argv = [sys.argv[0]] + hydra_args
+
+app_launcher = AppLauncher(args_cli)
+simulation_app = app_launcher.app
+
+
+import gymnasium as gym
+import skrl
+import torch
+from packaging import version
+
+if args_cli.ml_framework.startswith("torch"):
+    from skrl.utils.runner.torch import Runner
+else:
+    from skrl.utils.runner.jax import Runner
+
+from isaaclab.envs import (
+    DirectMARLEnv,
+    DirectMARLEnvCfg,
+    DirectRLEnvCfg,
+    ManagerBasedRLEnvCfg,
+    multi_agent_to_single_agent,
+)
+from isaaclab_rl.skrl import SkrlVecEnvWrapper
+from isaaclab_tasks.utils.hydra import hydra_task_config
+
+import isaaclab_tasks  # noqa: F401
+import hisaf.tasks  # noqa: F401
+from hisaf.learning.models.registry import make_hisaf_model
+
+
+SKRL_VERSION = "1.4.3"
+if version.parse(skrl.__version__) < version.parse(SKRL_VERSION):
+    skrl.logger.error(
+        f"Unsupported skrl version: {skrl.__version__}. "
+        f"Install supported version using 'pip install skrl>={SKRL_VERSION}'"
+    )
+    raise SystemExit(1)
+
+
+if args_cli.agent is None:
+    algorithm = args_cli.algorithm.lower()
+    agent_cfg_entry_point = "skrl_cfg_entry_point" if algorithm in ["ppo"] else f"skrl_{algorithm}_cfg_entry_point"
+else:
+    agent_cfg_entry_point = args_cli.agent
+    algorithm = agent_cfg_entry_point.split("_cfg")[0].split("skrl_")[-1].lower()
+
+
+def _install_hisaf_registry_runner_patch():
+    """Patch skrl Runner so eval loads the same HiSAF registry model as train/play."""
+    model_type = os.environ.get("HISAF_MODEL_TYPE") or os.environ.get("MODEL_TYPE")
+    explicit_enable = os.environ.get("HISAF_USE_TRANSFORMER_MODEL", "0") == "1"
+    explicit_disable = os.environ.get("HISAF_DISABLE_REGISTRY_MODEL_PATCH", "0") == "1"
+
+    if explicit_disable:
+        print("[HiSAF][Eval] registry model patch disabled by HISAF_DISABLE_REGISTRY_MODEL_PATCH=1")
+        return
+
+    if not model_type and not explicit_enable:
+        print("[HiSAF][Eval] registry model patch disabled: no HISAF_MODEL_TYPE/MODEL_TYPE set")
+        return
+
+    if model_type:
+        os.environ["HISAF_MODEL_TYPE"] = model_type
+    else:
+        os.environ.setdefault("HISAF_MODEL_TYPE", "temporal_predictive_lstm")
+
+    from skrl.utils.runner.torch.runner import Runner as TorchRunner
+
+    if getattr(TorchRunner._generate_models, "_hisaf_eval_patched", False):
+        return
+
+    _orig_generate_models = TorchRunner._generate_models
+
+    def _make_hisaf_model_for_env(env):
+        model_type_local = os.environ.get("HISAF_MODEL_TYPE", os.environ.get("MODEL_TYPE", "temporal_predictive_lstm"))
+        model = make_hisaf_model(
+            observation_space=env.observation_space,
+            action_space=env.action_space,
+            device=env.device,
+            model_type=model_type_local,
+        )
+        print(f"[HiSAF][Eval] HISAF_MODEL_TYPE={model_type_local}")
+        print(f"[HiSAF][Eval] Model class={model.__class__.__name__}")
+        return model
+
+    def _patched_generate_models(self, env, cfg):
+        models = _orig_generate_models(self, env, cfg)
+        print("[HiSAF][Eval] skrl generated model keys:", list(models.keys()) if isinstance(models, dict) else type(models))
+
+        if isinstance(models, dict) and "policy" in models and "value" in models:
+            model = _make_hisaf_model_for_env(env)
+            models["policy"] = model
+            models["value"] = model
+            print("[HiSAF][Eval] Using HiSAF registry model for direct policy/value")
+            return models
+
+        if isinstance(models, dict) and "agent" in models:
+            agent_models = models["agent"]
+            if isinstance(agent_models, dict) and "policy" in agent_models and "value" in agent_models:
+                model = _make_hisaf_model_for_env(env)
+                agent_models["policy"] = model
+                agent_models["value"] = model
+                print("[HiSAF][Eval] Using HiSAF registry model for nested agent policy/value")
+                return models
+
+        raise RuntimeError(f"Unsupported skrl model structure in eval: {type(models)} / {models.keys() if isinstance(models, dict) else ''}")
+
+    _patched_generate_models._hisaf_eval_patched = True
+    TorchRunner._generate_models = _patched_generate_models
+    print("[HiSAF][Eval] Installed HiSAF registry Runner model patch")
+
+
+def _tensor_sum(x: Any) -> float:
+    if x is None:
+        return 0.0
+    if isinstance(x, dict):
+        return float(sum(_tensor_sum(v) for v in x.values()))
+    if torch.is_tensor(x):
+        return float(x.detach().float().sum().cpu().item())
+    try:
+        return float(x)
+    except Exception:
+        return 0.0
+
+
+def _tensor_numel(x: Any) -> int:
+    if x is None:
+        return 0
+    if isinstance(x, dict):
+        return int(sum(_tensor_numel(v) for v in x.values()))
+    if torch.is_tensor(x):
+        return int(x.numel())
+    return 1
+
+
+def _safe_float_attr(obj: Any, name: str, default: float = 0.0) -> float:
+    val = getattr(obj, name, default)
+    if torch.is_tensor(val):
+        return float(val.detach().float().sum().cpu().item())
+    try:
+        return float(val)
+    except Exception:
+        return float(default)
+
+
+def _read_force_scenario_from_hydra_args() -> str:
+    for item in hydra_args:
+        if item.startswith("env.force_scenario="):
+            return item.split("=", 1)[1]
+    return os.environ.get("HISAF_EVAL_SCENARIO", "<unset>")
+
+
+@hydra_task_config(args_cli.task, agent_cfg_entry_point)
+def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, experiment_cfg: dict):
+    checkpoint = Path(args_cli.checkpoint).expanduser().resolve()
+    if not checkpoint.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint}")
+
+    if args_cli.seed == -1:
+        args_cli.seed = random.randint(0, 10000)
+
+    experiment_cfg["seed"] = args_cli.seed if args_cli.seed is not None else experiment_cfg["seed"]
+    env_cfg.seed = experiment_cfg["seed"]
+
+    env_cfg.scene.num_envs = args_cli.num_envs if args_cli.num_envs is not None else env_cfg.scene.num_envs
+    env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
+
+    log_dir = checkpoint.parent.parent
+    env_cfg.log_dir = str(log_dir)
+
+    env = gym.make(args_cli.task, cfg=env_cfg)
+    if isinstance(env.unwrapped, DirectMARLEnv) and algorithm in ["ppo"]:
+        env = multi_agent_to_single_agent(env)
+
+    raw_env = env.unwrapped
+
+    env = SkrlVecEnvWrapper(env, ml_framework=args_cli.ml_framework)
+
+    experiment_cfg["trainer"]["close_environment_at_exit"] = False
+    experiment_cfg["agent"]["experiment"]["write_interval"] = 0
+    experiment_cfg["agent"]["experiment"]["checkpoint_interval"] = 0
+
+    _install_hisaf_registry_runner_patch()
+    runner = Runner(env, experiment_cfg)
+
+    print(f"[HiSAF][Eval] Loading checkpoint: {checkpoint}")
+    runner.agent.load(str(checkpoint))
+    runner.agent.set_running_mode("eval")
+
+    obs, _ = env.reset()
+
+    reward_sum = 0.0
+    reward_numel = 0
+    terminated_sum = 0.0
+    truncated_sum = 0.0
+    start_time = time.time()
+
+    for step in range(int(args_cli.steps)):
+        with torch.inference_mode():
+            outputs = runner.agent.act(obs, timestep=0, timesteps=0)
+            if hasattr(env, "possible_agents"):
+                actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
+            else:
+                actions = outputs[-1].get("mean_actions", outputs[0])
+
+            obs, rewards, terminated, truncated, infos = env.step(actions)
+
+        reward_sum += _tensor_sum(rewards)
+        reward_numel += _tensor_numel(rewards)
+        terminated_sum += _tensor_sum(terminated)
+        truncated_sum += _tensor_sum(truncated)
+
+        if (step + 1) % max(1, int(args_cli.steps) // 5) == 0:
+            print(f"[HiSAF][Eval] step {step + 1}/{args_cli.steps}")
+
+    elapsed_s = time.time() - start_time
+
+    done_count = terminated_sum + truncated_sum
+    success_count = _safe_float_attr(raw_env, "hisaf_success_count", 0.0)
+    collision_count = _safe_float_attr(raw_env, "hisaf_collision_count", 0.0)
+    out_of_road_count = _safe_float_attr(raw_env, "hisaf_out_of_road_count", 0.0)
+    fall_count = _safe_float_attr(raw_env, "hisaf_fall_count", 0.0)
+    timeout_count = _safe_float_attr(raw_env, "hisaf_timeout_count", 0.0)
+
+    denom_done = max(done_count, 1.0)
+    denom_rewards = max(reward_numel, 1)
+
+    result = {
+        "task": args_cli.task,
+        "model_type": os.environ.get("HISAF_MODEL_TYPE", os.environ.get("MODEL_TYPE", "<unset>")),
+        "checkpoint": str(checkpoint),
+        "scenario": _read_force_scenario_from_hydra_args(),
+        "num_envs": int(args_cli.num_envs),
+        "steps": int(args_cli.steps),
+        "seed": args_cli.seed,
+        "elapsed_s": elapsed_s,
+        "reward_sum": reward_sum,
+        "reward_mean": reward_sum / denom_rewards,
+        "reward_numel": reward_numel,
+        "terminated_count": terminated_sum,
+        "truncated_count": truncated_sum,
+        "done_count": done_count,
+        "success_count": success_count,
+        "collision_count": collision_count,
+        "out_of_road_count": out_of_road_count,
+        "fall_count": fall_count,
+        "timeout_count": timeout_count,
+        "success_rate_per_done": success_count / denom_done,
+        "collision_rate_per_done": collision_count / denom_done,
+        "out_of_road_rate_per_done": out_of_road_count / denom_done,
+        "fall_rate_per_done": fall_count / denom_done,
+        "timeout_rate_per_done": timeout_count / denom_done,
+        "cmd_vx_mean": _safe_float_attr(raw_env, "hisaf_cmd_vx_mean", 0.0),
+        "cmd_vy_mean": _safe_float_attr(raw_env, "hisaf_cmd_vy_mean", 0.0),
+        "heading_error_abs_mean": _safe_float_attr(raw_env, "hisaf_heading_error_abs_mean", 0.0),
+        "near_danger_rate": _safe_float_attr(raw_env, "hisaf_near_danger_rate", 0.0),
+        "danger_zone_rate": _safe_float_attr(raw_env, "hisaf_danger_zone_rate", 0.0),
+        "interaction_zone_rate": _safe_float_attr(raw_env, "hisaf_interaction_zone_rate", 0.0),
+    }
+
+    out_path = Path(args_cli.output_json).expanduser().resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2, sort_keys=True))
+
+    print("[HiSAF][Eval] Result:")
+    print(json.dumps(result, indent=2, sort_keys=True))
+    print(f"[HiSAF][Eval] Wrote: {out_path}")
+
+    env.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        simulation_app.close()

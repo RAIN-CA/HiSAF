@@ -32,6 +32,9 @@ SCENARIO_STATIC_OFFSET = 2
 SCENARIO_DYNAMIC_CROSSING = 3
 SCENARIO_DYNAMIC_LEFT = 4
 SCENARIO_DYNAMIC_RIGHT = 5
+SCENARIO_STATIC_DANGER_START = 6
+SCENARIO_CLEAR_STRAIGHT_STRICT = 7
+SCENARIO_DYNAMIC_ALGO_RISK = 8
 
 
 @configclass
@@ -201,14 +204,21 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     dynamic_obstacle_single_pass = True
 
     # Stage-training default:
-    #   Stage A: 0,1,2 = no obstacle + static obstacles.
-    #   Stage B/C can override without editing code:
-    #       HISAF_ENABLED_SCENARIOS=0,1,2,3
-    #       HISAF_ENABLED_SCENARIOS=0,1,2,3,4,5
+    #   Baseline scenario 0 is intentionally excluded from mixed training because
+    #   scenario 7 provides the no-obstacle straight-driving behavior with stricter
+    #   road-off constraints and clearer reward.
+    #   Override without editing code:
+    #       HISAF_ENABLED_SCENARIOS=1,2,3,4,5,6,7,8
+    #       STAGE_A_SCENARIOS=1,2,3,4,5,6,7,8
     enabled_scenarios = (
-        SCENARIO_BASELINE,
         SCENARIO_STATIC_CENTER,
         SCENARIO_STATIC_OFFSET,
+        SCENARIO_DYNAMIC_CROSSING,
+        SCENARIO_DYNAMIC_LEFT,
+        SCENARIO_DYNAMIC_RIGHT,
+        SCENARIO_STATIC_DANGER_START,
+        SCENARIO_CLEAR_STRAIGHT_STRICT,
+        SCENARIO_DYNAMIC_ALGO_RISK,
     )
     force_scenario = -1
 
@@ -458,6 +468,53 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     dynamic_danger_penalty_power = 2.0
     dynamic_danger_path_only = True
 
+    # Interaction-zone reward gating (2026-06 next experiment).
+    # Avoidance decisions are only rewarded inside a 2m obstacle-centered
+    # interaction region. Outside this region, the robot should keep goal
+    # progress instead of drifting sideways too early.
+    dynamic_interaction_radius = 2.0
+    reward_far_goal_progress_weight = 2.0
+    reward_far_lateral_action_penalty = 1.5
+    reward_far_lateral_motion_penalty = 1.0
+
+    # Soft near-danger penalty. This is not a hard done threshold; it strongly
+    # discourages high-speed grazing when the robot is within 0.7m of obstacle.
+    dynamic_near_danger_radius = 0.7
+    reward_near_danger_weight = 8.0
+    dynamic_near_danger_power = 2.0
+
+    # Additional HiSAF functional scenarios (success/cold-start/new-task patch).
+    # Scenario 6: robot starts close to a static obstacle and must first back out.
+    static_danger_start_obstacle_x_min = 0.85
+    static_danger_start_obstacle_x_max = 1.05
+    static_danger_start_obstacle_y_abs = 0.12
+    static_danger_start_radius = 1.00
+    static_danger_escape_radius = 1.25
+    reward_static_danger_backward_weight = 8.0
+    reward_static_danger_distance_increase_weight = 10.0
+    reward_static_danger_forward_penalty = 8.0
+    reward_static_danger_stop_penalty = 4.0
+
+    # Scenario 7: no obstacle, strict straight-line driving.
+    strict_clear_road_half_width = 1.00
+    reward_clear_straight_vx_weight = 6.0
+    reward_clear_straight_center_weight = 4.0
+    reward_clear_straight_lateral_action_penalty = 4.0
+    reward_clear_straight_yaw_penalty = 2.0
+    reward_clear_strict_road_penalty = 20.0
+
+    # Scenario 8 / dynamic auxiliary reward:
+    # compare left/right candidate paths by predicted circle overlap area.
+    algo_risk_horizon_s = 2.0
+    algo_risk_dt_s = 0.25
+    algo_robot_radius = 0.50
+    algo_candidate_lateral_speed = 1.0
+    algo_risk_margin = 0.08
+    reward_algo_low_risk_side_weight = 3.0
+    reward_algo_high_risk_side_penalty = 2.0
+    reward_algo_risk_difference_weight = 2.0
+
+
     # Encourage stop only near the goal; far-away stop is still penalized.
     goal_stop_radius = 0.5
     reward_goal_stop_weight = 8.0
@@ -491,6 +548,18 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     radar_bev_fallback_to_scaffold = True
     radar_bev_obstacle_height = 0.7
 
+    # Optional robot body velocity history register.
+    # Disabled for the existing task to keep observation_space=3074 and preserve
+    # old model/checkpoint compatibility.
+    #
+    # When enabled by Go2AvoidanceVelHistoryEnvCfg:
+    #   observation = [BEV history 12*256, velocity history 12*3, waypoint 2]
+    #   total dim   = 3072 + 36 + 2 = 3110
+    radar_bev_velocity_history_enabled = False
+    radar_bev_velocity_history_dim = 3
+    radar_bev_velocity_vxy_scale = 2.0
+    radar_bev_velocity_wz_scale = 1.0
+
     # Termination
     termination_grace_steps = 60
     fall_height_threshold = 0.08
@@ -499,6 +568,45 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     debug_print = False
     debug_print_interval = 120
     debug_command_markers = False
+
+
+
+@configclass
+class Go2AvoidanceVelHistoryEnvCfg(Go2AvoidanceEnvCfg):
+    """HiSAF avoidance task with robot body velocity history in observation.
+
+    Observation layout:
+        BEV history      : 12 * 16 * 16 = 3072
+        velocity history : 12 * 3       = 36
+        waypoint         : 2
+        total            : 3110
+
+    Velocity is [vx_body, vy_body, wz_body], normalized by cfg scales.
+    """
+
+    observation_space = 3110
+    radar_bev_velocity_history_enabled = True
+
+
+@configclass
+class Go2AvoidanceStaticDangerStartEnvCfg(Go2AvoidanceEnvCfg):
+    """Task alias: start close to a static obstacle and learn to back out first."""
+    force_scenario = SCENARIO_STATIC_DANGER_START
+    enabled_scenarios = (SCENARIO_STATIC_DANGER_START,)
+
+
+@configclass
+class Go2AvoidanceClearStraightStrictEnvCfg(Go2AvoidanceEnvCfg):
+    """Task alias: no obstacle, strict straight-line driving."""
+    force_scenario = SCENARIO_CLEAR_STRAIGHT_STRICT
+    enabled_scenarios = (SCENARIO_CLEAR_STRAIGHT_STRICT,)
+
+
+@configclass
+class Go2AvoidanceDynamicAlgoRiskEnvCfg(Go2AvoidanceEnvCfg):
+    """Task alias: dynamic crossing with algorithmic left/right risk reward."""
+    force_scenario = SCENARIO_DYNAMIC_ALGO_RISK
+    enabled_scenarios = (SCENARIO_DYNAMIC_ALGO_RISK,)
 
 
 class Go2AvoidanceEnv(DirectRLEnv):
@@ -561,6 +669,22 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         init_hisaf_metrics(self)
 
+        # Iteration-level done/success counters. _get_dones() updates these;
+        # go2_avoidance_metrics.py consumes and resets them once per PPO iteration.
+        self.hisaf_done_count = 0.0
+        self.hisaf_success_count = 0.0
+        self.hisaf_collision_count = 0.0
+        self.hisaf_out_of_road_count = 0.0
+        self.hisaf_fall_count = 0.0
+        self.hisaf_timeout_count = 0.0
+        self.hisaf_goal_dist_done_sum = 0.0
+        self.hisaf_episode_length_done_sum = 0.0
+
+        # Cold-start history diagnostics.
+        self.hisaf_cold_start_fill_count = 0.0
+        self.hisaf_radar_pending_rate_last = 0.0
+
+
         self.selected_vx_ids = torch.ones(self.num_envs, dtype=torch.long, device=self.device)
         self.selected_vy_ids = torch.ones(self.num_envs, dtype=torch.long, device=self.device)
         self.selected_wz_ids = torch.ones(self.num_envs, dtype=torch.long, device=self.device)
@@ -608,6 +732,26 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.radar_bev_history_reset_pending = torch.ones(
             self.num_envs,
             dtype=torch.bool,
+            device=self.device,
+        )
+
+        # Optional velocity-history register. It follows the same ring-buffer
+        # schedule as BEV history, so velocity_i is aligned with BEV_i.
+        self.radar_bev_velocity_history_enabled = bool(
+            getattr(self.cfg, "radar_bev_velocity_history_enabled", False)
+        ) or (os.environ.get("HISAF_VELOCITY_HISTORY_ENABLE", "0") == "1")
+        self.radar_bev_velocity_history_dim = int(
+            getattr(self.cfg, "radar_bev_velocity_history_dim", 3)
+        )
+        self.radar_bev_velocity_frame_buffer = torch.zeros(
+            self.num_envs,
+            self.radar_bev_history_buffer_size,
+            self.radar_bev_velocity_history_dim,
+            device=self.device,
+        )
+        self.radar_bev_velocity_obs = torch.zeros(
+            self.num_envs,
+            self.radar_bev_velocity_history_dim,
             device=self.device,
         )
 
@@ -1299,29 +1443,97 @@ class Go2AvoidanceEnv(DirectRLEnv):
         return self._build_radar_bev_scaffold_observation()
 
 
+    def _build_robot_velocity_observation(self) -> torch.Tensor:
+        """Return normalized body-frame robot velocity [vx, vy, wz].
+
+        IsaacLab ArticulationData exposes root link velocity in the base frame
+        as root_link_lin_vel_b and root_link_ang_vel_b. These are aligned with
+        the robot-centric BEV frame. Older local IsaacLab builds may expose
+        root_lin_vel_b/root_ang_vel_b aliases, so we fall back to those.
+        """
+        lin_b = getattr(self.robot.data, "root_link_lin_vel_b", None)
+        if lin_b is None:
+            lin_b = getattr(self.robot.data, "root_lin_vel_b")
+
+        ang_b = getattr(self.robot.data, "root_link_ang_vel_b", None)
+        if ang_b is None:
+            ang_b = getattr(self.robot.data, "root_ang_vel_b")
+
+        vx_vy = lin_b[:, :2]
+        wz = ang_b[:, 2:3]
+
+        vxy_scale = max(float(getattr(self.cfg, "radar_bev_velocity_vxy_scale", 2.0)), 1.0e-6)
+        wz_scale = max(float(getattr(self.cfg, "radar_bev_velocity_wz_scale", 1.0)), 1.0e-6)
+
+        vel = torch.cat(
+            [
+                torch.clamp(vx_vy / vxy_scale, min=-1.0, max=1.0),
+                torch.clamp(wz / wz_scale, min=-1.0, max=1.0),
+            ],
+            dim=-1,
+        )
+        self.radar_bev_velocity_obs[:] = vel
+        return self.radar_bev_velocity_obs
+
+    def _update_radar_bev_velocity_history(self, current_vel: torch.Tensor):
+        """Write velocity features to the same temporal slot as current BEV."""
+        self.radar_bev_velocity_frame_buffer[:, self.radar_bev_write_index, :] = current_vel
+
+    def _get_radar_bev_velocity_history_flat(self) -> torch.Tensor:
+        """Return velocity history aligned with _get_radar_bev_history_flat()."""
+        history_len = int(self.radar_bev_history_len)
+        interval_steps = int(self.radar_bev_history_interval_steps)
+        buffer_size = int(self.radar_bev_history_buffer_size)
+
+        offsets = torch.arange(history_len, device=self.device, dtype=torch.long) * interval_steps
+        read_indices = (int(self.radar_bev_write_index) - 1 - offsets) % buffer_size
+
+        history = self.radar_bev_velocity_frame_buffer[:, read_indices, :]
+        return history.reshape(self.num_envs, history_len * self.radar_bev_velocity_history_dim)
+
+
     def _reset_radar_bev_history(self, env_ids: torch.Tensor):
-        """Mark selected envs so their temporal BEV buffer is filled on next observation."""
+        """Mark selected envs so their temporal BEV/velocity buffers are filled on next observation."""
         self.radar_bev_history_reset_pending[env_ids] = True
+        if hasattr(self, "radar_bev_velocity_frame_buffer"):
+            self.radar_bev_velocity_frame_buffer[env_ids] = 0.0
+        if hasattr(self, "radar_bev_velocity_obs"):
+            self.radar_bev_velocity_obs[env_ids] = 0.0
 
     def _update_radar_bev_history(self, current_bev: torch.Tensor):
-        """Write current BEV into the temporal ring buffer.
+        """Write current BEV and optional robot velocity into temporal ring buffers.
 
         The register stores every env step. Historical frames are read by time
         offsets, e.g. [0, 10, 20, 30] steps for 0.2s interval at 0.02s env dt.
+        If velocity history is enabled, velocity is written to the same slot as
+        the current BEV before the shared write index advances.
         """
         if current_bev.shape[0] != self.num_envs:
             raise RuntimeError(
                 f"current_bev batch mismatch: got {current_bev.shape[0]}, expected {self.num_envs}"
             )
 
+        current_vel = None
+        if self.radar_bev_velocity_history_enabled:
+            current_vel = self._build_robot_velocity_observation()
+
         pending = self.radar_bev_history_reset_pending
+        if hasattr(self, "hisaf_radar_pending_rate_last"):
+            self.hisaf_radar_pending_rate_last = float(pending.float().mean().detach().cpu().item())
         if torch.any(pending):
+            if hasattr(self, "hisaf_cold_start_fill_count"):
+                self.hisaf_cold_start_fill_count += float(pending.float().sum().detach().cpu().item())
             # Fill the entire per-env ring with the first valid current frame.
             # This avoids fake motion from all-zero history immediately after reset.
             self.radar_bev_frame_buffer[pending, :, :] = current_bev[pending].unsqueeze(1)
+            if current_vel is not None:
+                self.radar_bev_velocity_frame_buffer[pending, :, :] = current_vel[pending].unsqueeze(1)
             self.radar_bev_history_reset_pending[pending] = False
 
         self.radar_bev_frame_buffer[:, self.radar_bev_write_index, :] = current_bev
+        if current_vel is not None:
+            self._update_radar_bev_velocity_history(current_vel)
+
         self.radar_bev_write_index = (self.radar_bev_write_index + 1) % self.radar_bev_history_buffer_size
 
     def _get_radar_bev_history_flat(self) -> torch.Tensor:
@@ -1342,13 +1554,12 @@ class Go2AvoidanceEnv(DirectRLEnv):
         current_bev = self._build_radar_bev_observation()
         self._update_radar_bev_history(current_bev)
 
-        obs = torch.cat(
-            [
-                self._get_radar_bev_history_flat(),
-                self._build_waypoint_observation(),
-            ],
-            dim=-1,
-        )
+        obs_parts = [self._get_radar_bev_history_flat()]
+        if self.radar_bev_velocity_history_enabled:
+            obs_parts.append(self._get_radar_bev_velocity_history_flat())
+        obs_parts.append(self._build_waypoint_observation())
+
+        obs = torch.cat(obs_parts, dim=-1)
         return {"policy": obs}
 
 
@@ -1389,6 +1600,9 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
         out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+        strict_clear = self.scenario_ids == SCENARIO_CLEAR_STRAIGHT_STRICT
+        strict_out_of_road = torch.abs(local_y) > float(self.cfg.strict_clear_road_half_width)
+        out_of_road = torch.where(strict_clear, strict_out_of_road, out_of_road)
 
         speed_xy = torch.norm(self.robot.data.root_lin_vel_w[:, :2], dim=-1)
         current_cmd = self.locomotion_command_w
@@ -1443,6 +1657,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             (self.scenario_ids == SCENARIO_DYNAMIC_CROSSING)
             | (self.scenario_ids == SCENARIO_DYNAMIC_LEFT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_RIGHT)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_ALGO_RISK)
         )
         dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
         near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
@@ -2051,6 +2266,22 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self._last_fall_down = fall_down
         self._last_time_out = time_out
 
+        # Iteration-level success/failure counters.
+        done_any_for_metrics = terminated | time_out
+        success = reached_goal & (~collision) & (~out_of_road) & (~fall_down)
+        if hasattr(self, "hisaf_done_count"):
+            done_float_for_metrics = done_any_for_metrics.float()
+            self.hisaf_done_count += float(done_float_for_metrics.sum().detach().cpu().item())
+            self.hisaf_success_count += float((success.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_collision_count += float((collision.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_out_of_road_count += float((out_of_road.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_fall_count += float((fall_down.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_timeout_count += float((time_out.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_goal_dist_done_sum += float((goal_dist * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_episode_length_done_sum += float(
+                (self.episode_length_buf.float() * done_float_for_metrics).sum().detach().cpu().item()
+            )
+
         # Episode-level metrics for TensorBoard / checkpoint selection.
         # Keep this block side-effect-only: it must not change termination logic.
         done_any = terminated | time_out
@@ -2069,6 +2300,43 @@ class Go2AvoidanceEnv(DirectRLEnv):
         log["episode/mean_goal_dist_on_done"] = (goal_dist * done_float).sum() / denom
 
         return terminated, time_out
+
+
+    def _sample_balanced_scenario_ids(self, num_reset: int) -> torch.Tensor:
+        """Assign scenarios with near-balanced counts inside a reset batch.
+
+        If k scenarios are enabled and n environments are reset, each enabled
+        scenario appears either floor(n / k) or ceil(n / k) times, then the
+        assignment is shuffled. This avoids long-run random imbalance across
+        functional scenarios.
+        """
+        n = int(num_reset)
+        if n <= 0:
+            return torch.empty(0, dtype=torch.long, device=self.device)
+
+        if int(self.cfg.force_scenario) >= 0:
+            return torch.full((n,), int(self.cfg.force_scenario), dtype=torch.long, device=self.device)
+
+        enabled_scenarios_env = os.environ.get("HISAF_ENABLED_SCENARIOS", "").strip()
+        if enabled_scenarios_env:
+            enabled_values = [
+                int(x.strip())
+                for x in enabled_scenarios_env.split(",")
+                if x.strip() != ""
+            ]
+            if len(enabled_values) <= 0:
+                raise RuntimeError("HISAF_ENABLED_SCENARIOS is set but empty")
+        else:
+            enabled_values = list(self.cfg.enabled_scenarios)
+
+        if len(enabled_values) <= 0:
+            raise RuntimeError("enabled_scenarios must contain at least one scenario id")
+
+        enabled = torch.tensor(enabled_values, dtype=torch.long, device=self.device)
+        repeats = (n + int(enabled.numel()) - 1) // int(enabled.numel())
+        scenario_ids = enabled.repeat(repeats)[:n]
+        perm = torch.randperm(n, device=self.device)
+        return scenario_ids[perm]
 
     def _reset_idx(self, env_ids: torch.Tensor | None):
         if env_ids is None:
@@ -2123,29 +2391,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
         self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
 
-        if self.cfg.force_scenario >= 0:
-            scenario_ids = torch.full(
-                (num_reset,),
-                int(self.cfg.force_scenario),
-                dtype=torch.long,
-                device=self.device,
-            )
-        else:
-            enabled_scenarios_env = os.environ.get("HISAF_ENABLED_SCENARIOS", "").strip()
-            if enabled_scenarios_env:
-                enabled_values = [
-                    int(x.strip())
-                    for x in enabled_scenarios_env.split(",")
-                    if x.strip() != ""
-                ]
-                if len(enabled_values) <= 0:
-                    raise RuntimeError("HISAF_ENABLED_SCENARIOS is set but empty")
-            else:
-                enabled_values = list(self.cfg.enabled_scenarios)
-
-            enabled = torch.tensor(enabled_values, dtype=torch.long, device=self.device)
-            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
-            scenario_ids = enabled[sample_idx]
+        scenario_ids = self._sample_balanced_scenario_ids(num_reset)
 
         self.scenario_ids[env_ids] = scenario_ids
 
@@ -2165,10 +2411,20 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if len(offset_ids) > 0:
             self._reset_static_offset_obstacles(offset_ids)
 
+        danger_start_ids = env_ids[scenario_ids == SCENARIO_STATIC_DANGER_START]
+        if len(danger_start_ids) > 0:
+            self._reset_static_danger_start_obstacles(danger_start_ids)
+
+        # Scenario 7 intentionally leaves the obstacle inactive/far away.
+        clear_strict_ids = env_ids[scenario_ids == SCENARIO_CLEAR_STRAIGHT_STRICT]
+        if len(clear_strict_ids) > 0:
+            self._set_obstacle_far_away(clear_strict_ids)
+
         dyn_ids = env_ids[
             (scenario_ids == SCENARIO_DYNAMIC_CROSSING)
             | (scenario_ids == SCENARIO_DYNAMIC_LEFT)
             | (scenario_ids == SCENARIO_DYNAMIC_RIGHT)
+            | (scenario_ids == SCENARIO_DYNAMIC_ALGO_RISK)
         ]
         if len(dyn_ids) > 0:
             self._reset_dynamic_obstacles(dyn_ids, initial=True)
@@ -2205,6 +2461,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.selected_yaw_onehot[env_ids, 1] = 1.0
 
         self.radar_bev_obs[env_ids] = 0.0
+        if hasattr(self, "radar_bev_velocity_obs"):
+            self.radar_bev_velocity_obs[env_ids] = 0.0
         self.waypoint_pos_b[env_ids] = 0.0
         self.waypoint_features[env_ids] = 0.0
 
@@ -2391,6 +2649,33 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         return x, y
 
+
+    def _reset_static_danger_start_obstacles(self, env_ids: torch.Tensor):
+        """Place a static obstacle close in front of the robot for escape-first training.
+
+        The obstacle is intentionally close enough to require backing out before
+        bypassing, but not forced into the hard-collision region at reset.
+        """
+        n = len(env_ids)
+        if n == 0:
+            return
+
+        self.obstacle_radius_buf[env_ids] = self._sample_pair_radius(n)
+
+        x_min = float(self.cfg.static_danger_start_obstacle_x_min)
+        x_max = float(self.cfg.static_danger_start_obstacle_x_max)
+        y_abs = float(self.cfg.static_danger_start_obstacle_y_abs)
+
+        x = x_min + torch.rand(n, device=self.device) * (x_max - x_min)
+        y = torch.empty(n, device=self.device).uniform_(-y_abs, y_abs)
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += x
+        self.obstacle_pos_w[env_ids, 1] += y
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+        self.obstacle_active[env_ids] = True
+
     def _reset_static_center_obstacles(self, env_ids: torch.Tensor):
         n = len(env_ids)
         if bool(self.cfg.static_obstacle_mirror_pairs):
@@ -2504,6 +2789,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             scenario_local = self.scenario_ids[env_ids]
             side = torch.where(scenario_local == SCENARIO_DYNAMIC_LEFT, torch.ones_like(side), side)
             side = torch.where(scenario_local == SCENARIO_DYNAMIC_RIGHT, -torch.ones_like(side), side)
+            # Scenario 8 keeps mirrored random side, but gets extra algorithmic risk reward.
         else:
             self.obstacle_radius_buf[env_ids] = self._sample_obstacle_radius(n)
             x_pair = None
@@ -2577,6 +2863,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             (self.scenario_ids == SCENARIO_DYNAMIC_CROSSING)
             | (self.scenario_ids == SCENARIO_DYNAMIC_LEFT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_RIGHT)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_ALGO_RISK)
         )
 
         active_dynamic = is_dynamic & self.obstacle_active
@@ -2655,6 +2942,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             f"action={self.actions[env_id].detach().cpu().tolist()}",
             f"locomotion_cmd={self.locomotion_command_w[env_id].detach().cpu().tolist()}",
             f"bev_sum={float(self.radar_bev_obs[env_id].sum().detach().cpu())}",
+            f"vel_obs={self.radar_bev_velocity_obs[env_id].detach().cpu().tolist() if hasattr(self, 'radar_bev_velocity_obs') else None}",
             f"obstacle_active={bool(self.obstacle_active[env_id].detach().cpu().item())}",
             f"obstacle_pos={self.obstacle_pos_w[env_id].detach().cpu().tolist()}",
             f"obstacle_vel={self.obstacle_vel_w[env_id].detach().cpu().tolist()}",

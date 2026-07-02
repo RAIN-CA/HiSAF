@@ -99,7 +99,7 @@ else
   MAX_STEPS="${MAX_STEPS:-3000}"
 fi
 
-DEFAULT_CKPT="/isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-28_10-30-29_ppo_torch_time_aware_dynamic_reward_goal07_8000iter_2048env/checkpoints/best_agent.pt"
+DEFAULT_CKPT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-01_01-43-55_ppo_torch_mixed_scenarios_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt"
 CHECKPOINT="${HISAF_CHECKPOINT:-${CHECKPOINT:-$DEFAULT_CKPT}}"
 
 # IsaacLab requires HEADLESS as 0/1.
