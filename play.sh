@@ -99,7 +99,7 @@ else
   MAX_STEPS="${MAX_STEPS:-3000}"
 fi
 
-DEFAULT_CKPT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-01_01-43-55_ppo_torch_mixed_scenarios_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt"
+DEFAULT_CKPT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt"
 CHECKPOINT="${HISAF_CHECKPOINT:-${CHECKPOINT:-$DEFAULT_CKPT}}"
 
 # IsaacLab requires HEADLESS as 0/1.
@@ -132,7 +132,7 @@ if [ ! -f "$CHECKPOINT" ] && [ "${HISAF_SKIP_CHECKPOINT_LOAD:-0}" != "1" ]; then
 fi
 
 # High-level policy model.
-export HISAF_MODEL_TYPE="${HISAF_MODEL_TYPE:-temporal_predictive_lstm}"
+export HISAF_MODEL_TYPE="${HISAF_MODEL_TYPE:-temporal_predictive_lstm_vel_token}"
 export MODEL_TYPE="$HISAF_MODEL_TYPE"
 export HISAF_CHECKPOINT="$CHECKPOINT"
 export HISAF_YAW_CONTROL_MODE="${HISAF_YAW_CONTROL_MODE:-goal_heading}"
