@@ -35,6 +35,8 @@ SCENARIO_DYNAMIC_RIGHT = 5
 SCENARIO_STATIC_DANGER_START = 6
 SCENARIO_CLEAR_STRAIGHT_STRICT = 7
 SCENARIO_DYNAMIC_ALGO_RISK = 8
+SCENARIO_MULTI_DYNAMIC_CROSSING_2 = 9
+SCENARIO_MULTI_DYNAMIC_CROSSING_3 = 10
 
 
 @configclass
@@ -146,6 +148,21 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
         ),
         init_state=RigidObjectCfg.InitialStateCfg(
             pos=(100.0, 100.0, 0.35),
+            rot=(1.0, 0.0, 0.0, 0.0),
+        ),
+    )
+
+    obstacle_1 = obstacle.replace(
+        prim_path="/World/envs/env_.*/Obstacle1",
+        init_state=RigidObjectCfg.InitialStateCfg(
+            pos=(102.0, 100.0, 0.35),
+            rot=(1.0, 0.0, 0.0, 0.0),
+        ),
+    )
+    obstacle_2 = obstacle.replace(
+        prim_path="/World/envs/env_.*/Obstacle2",
+        init_state=RigidObjectCfg.InitialStateCfg(
+            pos=(104.0, 100.0, 0.35),
             rot=(1.0, 0.0, 0.0, 0.0),
         ),
     )
@@ -560,6 +577,17 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     radar_bev_velocity_vxy_scale = 2.0
     radar_bev_velocity_wz_scale = 1.0
 
+    # Multi-moving obstacle scenarios. Obstacles follow task-level kinematic
+    # trajectories. Obstacle-obstacle physical interaction is not used for task
+    # logic; robot-obstacle collision is evaluated against all active obstacle
+    # centers. This keeps multi-obstacle evaluation deterministic.
+    multi_dynamic_enabled = False
+    multi_dynamic_obstacle_count = 3
+    multi_dynamic_spacing_x = 0.65
+    multi_dynamic_speed_scale = 1.0
+    multi_dynamic_random_mirror = True
+    multi_dynamic_use_scaffold_bev = True
+
     # Termination
     termination_grace_steps = 60
     fall_height_threshold = 0.08
@@ -586,6 +614,33 @@ class Go2AvoidanceVelHistoryEnvCfg(Go2AvoidanceEnvCfg):
 
     observation_space = 3110
     radar_bev_velocity_history_enabled = True
+
+
+@configclass
+class Go2AvoidanceMultiDynamicVelHistoryEnvCfg(Go2AvoidanceVelHistoryEnvCfg):
+    """HiSAF multi-moving-obstacle evaluation task.
+
+    Observation stays identical to Go2AvoidanceVelHistoryEnvCfg so the final
+    velocity-token checkpoint can be evaluated zero-shot.
+
+    Scenarios:
+        9  : two simultaneous crossing obstacles
+        10 : three simultaneous crossing obstacles
+    """
+
+    observation_space = 3110
+    radar_bev_velocity_history_enabled = True
+
+    multi_dynamic_enabled = True
+    multi_dynamic_obstacle_count = 3
+    radar_bev_use_multimesh_raycaster = False
+    radar_bev_fallback_to_scaffold = True
+
+    force_scenario = -1
+    enabled_scenarios = (
+        SCENARIO_MULTI_DYNAMIC_CROSSING_2,
+        SCENARIO_MULTI_DYNAMIC_CROSSING_3,
+    )
 
 
 @configclass
@@ -628,6 +683,25 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_radius_buf = torch.full(
             (self.num_envs,), float(self.cfg.obstacle_radius), device=self.device
         )
+
+        self.multi_dynamic_enabled = bool(getattr(self.cfg, "multi_dynamic_enabled", False))
+        self.multi_dynamic_obstacle_count = max(1, int(getattr(self.cfg, "multi_dynamic_obstacle_count", 1)))
+        self.multi_dynamic_obstacle_count = min(self.multi_dynamic_obstacle_count, 3)
+
+        self.multi_obstacle_pos_w = torch.zeros(
+            self.num_envs, self.multi_dynamic_obstacle_count, 3, device=self.device
+        )
+        self.multi_obstacle_vel_w = torch.zeros_like(self.multi_obstacle_pos_w)
+        self.multi_obstacle_active = torch.zeros(
+            self.num_envs, self.multi_dynamic_obstacle_count, dtype=torch.bool, device=self.device
+        )
+        self.multi_obstacle_radius_buf = torch.full(
+            (self.num_envs, self.multi_dynamic_obstacle_count),
+            float(self.cfg.obstacle_radius),
+            device=self.device,
+        )
+        self._set_multi_obstacles_far_away(self.robot._ALL_INDICES)
+
 
         self.command_dir_w = torch.zeros(self.num_envs, 2, device=self.device)
         self.command_speed = torch.zeros(self.num_envs, 1, device=self.device)
@@ -782,6 +856,16 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.obstacle = RigidObject(self.cfg.obstacle)
         self.scene.rigid_objects["obstacle"] = self.obstacle
+
+        self.extra_obstacles = []
+        if int(getattr(self.cfg, "multi_dynamic_obstacle_count", 1)) > 1:
+            self.obstacle_1 = RigidObject(self.cfg.obstacle_1)
+            self.scene.rigid_objects["obstacle_1"] = self.obstacle_1
+            self.extra_obstacles.append(self.obstacle_1)
+        if int(getattr(self.cfg, "multi_dynamic_obstacle_count", 1)) > 2:
+            self.obstacle_2 = RigidObject(self.cfg.obstacle_2)
+            self.scene.rigid_objects["obstacle_2"] = self.obstacle_2
+            self.extra_obstacles.append(self.obstacle_2)
 
         self.height_scanner = MultiMeshRayCaster(self.cfg.height_scanner)
         self.scene.sensors["height_scanner"] = self.height_scanner
@@ -1340,11 +1424,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
 
     def _build_radar_bev_scaffold_observation(self) -> torch.Tensor:
-        """Fallback BEV occupancy from simulator obstacle position.
-
-        This is used only if the MultiMeshRayCaster is unavailable or has invalid
-        hit data. It keeps the training loop alive during sensor debugging.
-        """
+        """Fallback BEV occupancy from task-level obstacle positions."""
         grid_size = int(self.cfg.radar_bev_grid_size)
         x_min = float(self.cfg.radar_bev_x_min)
         x_max = float(self.cfg.radar_bev_x_max)
@@ -1357,6 +1437,39 @@ class Go2AvoidanceEnv(DirectRLEnv):
         cell_centers = torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=-1)
 
         root_pos = self.robot.data.root_pos_w
+
+        # multi_dynamic_scaffold: rasterize all active moving obstacles into
+        # the same 16x16 BEV used by the final velocity-token model.
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "multi_obstacle_pos_w"):
+            multi_mask = self._multi_dynamic_scenario_mask()
+            if torch.any(multi_mask):
+                rel_w = self.multi_obstacle_pos_w[:, :, :2] - root_pos[:, None, :2]
+
+                # _world_xy_to_base_xy expects [num_envs, 2]. MultiDynamic has
+                # [num_envs, num_obstacles, 2], so rotate with an explicit
+                # per-env broadcast instead of flattening env and obstacle dims.
+                yaw = self._get_yaw_from_quat_wxyz(self.robot.data.root_quat_w)
+                c = torch.cos(yaw).unsqueeze(-1)
+                s = torch.sin(yaw).unsqueeze(-1)
+                x_w = rel_w[..., 0]
+                y_w = rel_w[..., 1]
+                x_b = c * x_w + s * y_w
+                y_b = -s * x_w + c * y_w
+                rel_b = torch.stack([x_b, y_b], dim=-1)
+
+                delta = cell_centers[None, None, :, :] - rel_b[:, :, None, :]
+                dist = torch.norm(delta, dim=-1)
+                occupied_by_radius = dist <= self.multi_obstacle_radius_buf[:, :, None]
+
+                in_range_x = (rel_b[:, :, 0] >= x_min) & (rel_b[:, :, 0] <= x_max)
+                in_range_y = (rel_b[:, :, 1] >= y_min) & (rel_b[:, :, 1] <= y_max)
+                obstacle_in_range = in_range_x & in_range_y
+
+                active = self.multi_obstacle_active & multi_mask[:, None]
+                occupied = occupied_by_radius & active[:, :, None] & obstacle_in_range[:, :, None]
+                self.radar_bev_obs[:] = occupied.any(dim=1).float()
+                return self.radar_bev_obs
+
         rel_obstacle_w = self.obstacle_pos_w[:, :2] - root_pos[:, :2]
         rel_obstacle_b = self._world_xy_to_base_xy(rel_obstacle_w)
 
@@ -1373,6 +1486,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.radar_bev_obs[:] = (occupied & obstacle_in_range).float()
         return self.radar_bev_obs
+
 
     def _build_radar_bev_multimesh_observation(self) -> torch.Tensor:
         """Build BEV occupancy from MultiMeshRayCaster ray_hits_w.
@@ -1595,6 +1709,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         collision_distance = logical_radius + float(self.cfg.robot_safe_radius) * 0.5
 
         collision = obstacle_considered & (dist_to_obstacle < collision_distance)
+        if bool(getattr(self, "multi_dynamic_enabled", False)):
+            collision = collision | self._compute_multi_dynamic_collision(root_pos)
         too_close_dist = logical_radius + float(self.cfg.safety_margin) + float(self.cfg.robot_safe_radius)
         too_close = obstacle_considered & (dist_to_obstacle < too_close_dist)
 
@@ -2248,6 +2364,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         collision_distance = self.obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
 
         collision = obstacle_considered & (dist_to_obstacle < collision_distance)
+        if bool(getattr(self, "multi_dynamic_enabled", False)):
+            collision = collision | self._compute_multi_dynamic_collision(root_pos)
 
         local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
         out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
@@ -2429,6 +2547,13 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if len(dyn_ids) > 0:
             self._reset_dynamic_obstacles(dyn_ids, initial=True)
 
+        multi_dyn_ids = env_ids[
+            (scenario_ids == SCENARIO_MULTI_DYNAMIC_CROSSING_2)
+            | (scenario_ids == SCENARIO_MULTI_DYNAMIC_CROSSING_3)
+        ]
+        if len(multi_dyn_ids) > 0:
+            self._reset_multi_dynamic_obstacles(multi_dyn_ids)
+
         self.actions[env_ids] = 0.0
         self.prev_actions[env_ids] = 0.0
         self.locomotion_command_w[env_ids] = 0.0
@@ -2542,6 +2667,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_pos_w[env_ids, 2] += 0.35
         self.obstacle_vel_w[env_ids] = 0.0
         self.obstacle_active[env_ids] = False
+        if hasattr(self, "multi_obstacle_pos_w"):
+            self._set_multi_obstacles_far_away(env_ids)
 
     def _apply_debug_force_obstacle_local_xy(self, env_ids: torch.Tensor):
         """Optional debug override for obstacle local x/y.
@@ -2859,6 +2986,9 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_spawn_timer[env_ids] = 0.0
 
     def _update_dynamic_obstacles(self, dt: float):
+        if bool(getattr(self, "multi_dynamic_enabled", False)):
+            self._update_multi_dynamic_obstacles(dt)
+
         is_dynamic = (
             (self.scenario_ids == SCENARIO_DYNAMIC_CROSSING)
             | (self.scenario_ids == SCENARIO_DYNAMIC_LEFT)
@@ -2898,6 +3028,149 @@ class Go2AvoidanceEnv(DirectRLEnv):
             if len(ready) > 0:
                 self._respawn_dynamic_obstacles(ready)
 
+    def _multi_dynamic_scenario_mask(self) -> torch.Tensor:
+        return (
+            (self.scenario_ids == SCENARIO_MULTI_DYNAMIC_CROSSING_2)
+            | (self.scenario_ids == SCENARIO_MULTI_DYNAMIC_CROSSING_3)
+        )
+
+    def _set_multi_obstacles_far_away(self, env_ids: torch.Tensor):
+        if not hasattr(self, "multi_obstacle_pos_w"):
+            return
+        if len(env_ids) <= 0:
+            return
+
+        count = int(self.multi_dynamic_obstacle_count)
+        base = self.scene.env_origins[env_ids].unsqueeze(1).repeat(1, count, 1)
+        offsets = torch.arange(count, device=self.device, dtype=base.dtype).view(1, count)
+        base[:, :, 0] += 100.0 + 2.0 * offsets
+        base[:, :, 1] += 100.0
+        base[:, :, 2] += 0.35
+
+        self.multi_obstacle_pos_w[env_ids] = base
+        self.multi_obstacle_vel_w[env_ids] = 0.0
+        self.multi_obstacle_active[env_ids] = False
+
+    def _sync_primary_obstacle_from_multi(self, env_ids: torch.Tensor):
+        if not bool(getattr(self, "multi_dynamic_enabled", False)):
+            return
+        if len(env_ids) <= 0:
+            return
+
+        self.obstacle_pos_w[env_ids] = self.multi_obstacle_pos_w[env_ids, 0]
+        self.obstacle_vel_w[env_ids] = self.multi_obstacle_vel_w[env_ids, 0]
+        self.obstacle_radius_buf[env_ids] = self.multi_obstacle_radius_buf[env_ids, 0]
+        self.obstacle_active[env_ids] = self.multi_obstacle_active[env_ids].any(dim=1)
+
+    def _compute_multi_dynamic_collision(self, root_pos: torch.Tensor) -> torch.Tensor:
+        if not bool(getattr(self, "multi_dynamic_enabled", False)):
+            return torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        if not hasattr(self, "multi_obstacle_pos_w"):
+            return torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+
+        multi_mask = self._multi_dynamic_scenario_mask()
+        if not torch.any(multi_mask):
+            return torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+
+        rel_xy = self.multi_obstacle_pos_w[:, :, :2] - root_pos[:, None, :2]
+        dist = torch.norm(rel_xy, dim=-1)
+        collision_distance = self.multi_obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
+        collision_each = multi_mask[:, None] & self.multi_obstacle_active & (dist < collision_distance)
+        return collision_each.any(dim=1)
+
+    def _reset_multi_dynamic_obstacles(self, env_ids: torch.Tensor):
+        n = len(env_ids)
+        if n <= 0:
+            return
+
+        count_max = int(self.multi_dynamic_obstacle_count)
+        self._set_multi_obstacles_far_away(env_ids)
+
+        scenario_local = self.scenario_ids[env_ids]
+        count_per_env = torch.where(
+            scenario_local == SCENARIO_MULTI_DYNAMIC_CROSSING_2,
+            torch.full((n,), 2, dtype=torch.long, device=self.device),
+            torch.full((n,), 3, dtype=torch.long, device=self.device),
+        )
+        count_per_env = torch.clamp(count_per_env, min=1, max=count_max)
+
+        radius = float(self.cfg.obstacle_radius_min) + torch.rand((n, count_max), device=self.device) * (
+            float(self.cfg.obstacle_radius_max) - float(self.cfg.obstacle_radius_min)
+        )
+        self.multi_obstacle_radius_buf[env_ids] = radius
+
+        mid_x = float(self.cfg.obstacle_mid_x)
+        spacing = float(getattr(self.cfg, "multi_dynamic_spacing_x", 0.65))
+        spawn_y_abs = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_spawn_y_margin)
+
+        base_offsets = torch.tensor([-0.5, 0.5, 0.0], device=self.device)[:count_max] * spacing
+        base_sides = torch.tensor([1.0, -1.0, 1.0], device=self.device)[:count_max]
+
+        if bool(getattr(self.cfg, "multi_dynamic_random_mirror", True)):
+            mirror = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+        else:
+            mirror = torch.ones(n, device=self.device)
+
+        for j in range(count_max):
+            active_j = j < count_per_env
+            if not torch.any(active_j):
+                continue
+
+            ids_j = env_ids[active_j]
+            side_j = base_sides[j] * mirror[active_j]
+
+            x_j = torch.full((len(ids_j),), mid_x + float(base_offsets[j]), device=self.device)
+            y_j = side_j * spawn_y_abs
+
+            speed_j = float(self.cfg.dynamic_obstacle_min_speed) + torch.rand(len(ids_j), device=self.device) * (
+                float(self.cfg.dynamic_obstacle_max_speed) - float(self.cfg.dynamic_obstacle_min_speed)
+            )
+            speed_j = speed_j * float(getattr(self.cfg, "multi_dynamic_speed_scale", 1.0))
+
+            self.multi_obstacle_pos_w[ids_j, j] = self.scene.env_origins[ids_j]
+            self.multi_obstacle_pos_w[ids_j, j, 0] += x_j
+            self.multi_obstacle_pos_w[ids_j, j, 1] += y_j
+            self.multi_obstacle_pos_w[ids_j, j, 2] += 0.35
+
+            self.multi_obstacle_vel_w[ids_j, j] = 0.0
+            self.multi_obstacle_vel_w[ids_j, j, 1] = -side_j * speed_j
+            self.multi_obstacle_active[ids_j, j] = True
+
+        self.obstacle_spawn_timer[env_ids] = 0.0
+        self._sync_primary_obstacle_from_multi(env_ids)
+
+    def _update_multi_dynamic_obstacles(self, dt: float):
+        if not hasattr(self, "multi_obstacle_pos_w"):
+            return
+
+        multi_mask = self._multi_dynamic_scenario_mask()
+        if not torch.any(multi_mask):
+            return
+
+        active = self.multi_obstacle_active & multi_mask[:, None]
+        if torch.any(active):
+            self.multi_obstacle_pos_w = torch.where(
+                active[:, :, None],
+                self.multi_obstacle_pos_w + self.multi_obstacle_vel_w * float(dt),
+                self.multi_obstacle_pos_w,
+            )
+
+            local_y = self.multi_obstacle_pos_w[:, :, 1] - self.scene.env_origins[:, None, 1]
+            exit_y = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_exit_y_margin)
+            left_scene = active & (torch.abs(local_y) > exit_y)
+
+            if torch.any(left_scene):
+                env_idx, obs_idx = torch.nonzero(left_scene, as_tuple=True)
+                self.multi_obstacle_active[env_idx, obs_idx] = False
+                self.multi_obstacle_pos_w[env_idx, obs_idx, 0] = self.scene.env_origins[env_idx, 0] + 100.0 + 2.0 * obs_idx.float()
+                self.multi_obstacle_pos_w[env_idx, obs_idx, 1] = self.scene.env_origins[env_idx, 1] + 100.0
+                self.multi_obstacle_pos_w[env_idx, obs_idx, 2] = self.scene.env_origins[env_idx, 2] + 0.35
+                self.multi_obstacle_vel_w[env_idx, obs_idx] = 0.0
+
+        ids = torch.nonzero(multi_mask, as_tuple=False).squeeze(-1)
+        if len(ids) > 0:
+            self._sync_primary_obstacle_from_multi(ids)
+
     def _sync_obstacle_to_sim(self, env_ids: torch.Tensor | None = None):
         if env_ids is None:
             env_ids = self.robot._ALL_INDICES
@@ -2910,6 +3183,18 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.obstacle.write_root_pose_to_sim(root_state[:, 0:7], env_ids)
         self.obstacle.write_root_velocity_to_sim(root_state[:, 7:13], env_ids)
+
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "extra_obstacles"):
+            for extra_idx, extra_obstacle in enumerate(self.extra_obstacles, start=1):
+                if extra_idx >= int(self.multi_dynamic_obstacle_count):
+                    continue
+                extra_root_state = extra_obstacle.data.default_root_state[env_ids].clone()
+                extra_root_state[:, 0:3] = self.multi_obstacle_pos_w[env_ids, extra_idx]
+                extra_root_state[:, 3:7] = torch.tensor((1.0, 0.0, 0.0, 0.0), device=self.device)
+                extra_root_state[:, 7:10] = self.multi_obstacle_vel_w[env_ids, extra_idx]
+                extra_root_state[:, 10:13] = 0.0
+                extra_obstacle.write_root_pose_to_sim(extra_root_state[:, 0:7], env_ids)
+                extra_obstacle.write_root_velocity_to_sim(extra_root_state[:, 7:13], env_ids)
 
     def _debug_print_step(self):
         debug_enabled = self.cfg.debug_print and os.environ.get("HISAF_DEBUG", "0") == "1"

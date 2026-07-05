@@ -1,72 +1,51 @@
-# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
-# All rights reserved.
-#
-# SPDX-License-Identifier: BSD-3-Clause
+from __future__ import annotations
 
-"""
-Script to print all the available environments in Isaac Lab.
-
-The script iterates over all registered environments and stores the details in a table.
-It prints the name of the environment, the entry point and the config file.
-
-All the environments are registered in the `hisaf` extension. They start
-with `Isaac` in their name.
-"""
-
-"""Launch Isaac Sim Simulator first."""
-
-import argparse
-
-from isaaclab.app import AppLauncher
-
-# add argparse arguments
-parser = argparse.ArgumentParser(description="List Isaac Lab environments.")
-parser.add_argument("--keyword", type=str, default=None, help="Keyword to filter environments.")
-# parse the arguments
-args_cli = parser.parse_args()
-
-# launch omniverse app
-app_launcher = AppLauncher(headless=True)
-simulation_app = app_launcher.app
-
-
-"""Rest everything follows."""
-
+import os
 import gymnasium as gym
-from prettytable import PrettyTable
 
+# External project tasks must be imported so their gym.register(...) calls run.
 import hisaf.tasks  # noqa: F401
 
 
 def main():
-    """Print all environments registered in `hisaf` extension."""
-    # print all the available environments
-    table = PrettyTable(["S. No.", "Task Name", "Entry Point", "Config"])
-    table.title = "Available Environments in Isaac Lab"
-    # set alignment of table columns
-    table.align["Task Name"] = "l"
-    table.align["Entry Point"] = "l"
-    table.align["Config"] = "l"
+    pattern = os.environ.get("HISAF_LIST_PATTERN", "HiSAF")
+    rows = []
 
-    # count of environments
-    index = 0
-    # acquire all Isaac environments names
-    for task_spec in gym.registry.values():
-        if "Template-" in task_spec.id and (args_cli.keyword is None or args_cli.keyword in task_spec.id):
-            # add details to table
-            table.add_row([index + 1, task_spec.id, task_spec.entry_point, task_spec.kwargs["env_cfg_entry_point"]])
-            # increment count
-            index += 1
+    for task_name in sorted(gym.registry.keys()):
+        if pattern not in task_name:
+            continue
 
-    print(table)
+        spec = gym.spec(task_name)
+        kwargs = spec.kwargs or {}
+
+        entry_point = str(spec.entry_point)
+        env_cfg = str(kwargs.get("env_cfg_entry_point", ""))
+        skrl_cfg = str(kwargs.get("skrl_cfg_entry_point", ""))
+        rsl_rl_cfg = str(kwargs.get("rsl_rl_cfg_entry_point", ""))
+
+        rows.append((task_name, entry_point, env_cfg, skrl_cfg or rsl_rl_cfg))
+
+    if not rows:
+        print(f"No Gymnasium environments matched pattern: {pattern!r}")
+        return
+
+    headers = ("Task Name", "Entry Point", "Env Config", "Agent Config")
+    widths = [
+        max(len(headers[i]), *(len(row[i]) for row in rows))
+        for i in range(len(headers))
+    ]
+
+    sep = "+-" + "-+-".join("-" * w for w in widths) + "-+"
+
+    print(sep)
+    print("| " + " | ".join(headers[i].ljust(widths[i]) for i in range(len(headers))) + " |")
+    print(sep)
+
+    for row in rows:
+        print("| " + " | ".join(row[i].ljust(widths[i]) for i in range(len(row))) + " |")
+
+    print(sep)
 
 
 if __name__ == "__main__":
-    try:
-        # run the main function
-        main()
-    except Exception as e:
-        raise e
-    finally:
-        # close the app
-        simulation_app.close()
+    main()

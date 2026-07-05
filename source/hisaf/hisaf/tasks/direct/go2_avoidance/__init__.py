@@ -39,3 +39,8 @@ _register(
     "Isaac-HiSAF-Go2-Dynamic-Algo-Risk-Direct-v0",
     "hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceDynamicAlgoRiskEnvCfg",
 )
+
+_register(
+    "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
+    "hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceMultiDynamicVelHistoryEnvCfg",
+)
