@@ -89,6 +89,7 @@ case "$SCENE_ID" in
     ;;
 esac
 
+TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0}"
 NUM_ENVS="${NUM_ENVS:-4}"
 
 if [ "$MODE" = "test" ]; then
@@ -168,6 +169,7 @@ echo "============================================================"
 echo "MODE=$MODE"
 echo "SCENE_ID=$SCENE_ID"
 echo "SCENARIO=$SCENARIO"
+echo "TASK=$TASK"
 echo "NUM_ENVS=$NUM_ENVS"
 echo "MAX_STEPS=$MAX_STEPS"
 echo "HEADLESS=$HEADLESS"
@@ -179,7 +181,7 @@ echo "LOG=$LOG"
 echo "============================================================"
 
 exec /isaac-sim/workplace/IsaacLab/isaaclab.sh -p scripts/skrl/play.py \
-  --task Isaac-HiSAF-Go2-Avoidance-Direct-v0 \
+  --task "$TASK" \
   --num_envs "$NUM_ENVS" \
   --checkpoint "$CHECKPOINT" \
   "${HEADLESS_ARGS[@]}" \
