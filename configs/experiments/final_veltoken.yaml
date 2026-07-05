@@ -1,0 +1,38 @@
+experiment:
+  name: final_veltoken
+  suffix: final_veltoken_8000
+
+task:
+  id: Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8]
+  balanced_scenarios: true
+
+model:
+  type: temporal_predictive_lstm_vel_token
+  history_len: 12
+  future_steps: 5
+  velocity_dim: 3
+  use_velocity_token: true
+  velocity_fusion: add
+  use_time_embedding: true
+  use_future_rollout: true
+  use_transformer_decoder: true
+
+training:
+  num_envs: 2048
+  max_iterations: 8000
+  metrics_csv: true
+  reward_env_csv: true
+
+play:
+  num_envs: 4
+  max_steps: 3000
+
+eval:
+  num_envs: 512
+  steps: 1000
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8]
+  seed: 42
+
+checkpoint:
+  path: logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt

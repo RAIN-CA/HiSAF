@@ -6,6 +6,12 @@ ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
 
 cd "${HISAF_ROOT}"
 
+if [ -n "${EXPERIMENT_CONFIG:-}" ]; then
+  eval "$(python scripts/hisaf/export_experiment_config.py "$EXPERIMENT_CONFIG" eval)"
+  export HISAF_EXPERIMENT_CONFIG_LOADED_EVAL=1
+fi
+
+
 TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0}"
 MODEL_TYPE="${MODEL_TYPE:-temporal_predictive_lstm_vel_token}"
 NUM_ENVS="${NUM_ENVS:-512}"
@@ -96,14 +102,15 @@ for SCENARIO in "${SCENARIO_ARRAY[@]}"; do
     2>&1 | tee "${LOG_OUT}"
 done
 
-python - <<PY
+HISAF_EVAL_OUT_ROOT="${OUT_ROOT}" python - <<'PY'
 from __future__ import annotations
 
 import csv
 import json
+import os
 from pathlib import Path
 
-out_root = Path("${OUT_ROOT}")
+out_root = Path(os.environ["HISAF_EVAL_OUT_ROOT"])
 json_dir = out_root / "json"
 rows = []
 

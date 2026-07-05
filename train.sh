@@ -11,9 +11,15 @@ ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
 cd "${HISAF_ROOT}"
 mkdir -p tmp/stage_training_logs
 
-MODEL_TYPE="${MODEL_TYPE:-temporal_predictive_lstm}"
+if [ -n "${EXPERIMENT_CONFIG:-}" ]; then
+  eval "$(python scripts/hisaf/export_experiment_config.py "$EXPERIMENT_CONFIG" train)"
+  export HISAF_EXPERIMENT_CONFIG_LOADED_TRAIN=1
+fi
+
+
+MODEL_TYPE="${MODEL_TYPE:-temporal_predictive_lstm_vel_token}"
 NUM_ENVS="${NUM_ENVS:-1024}"
-TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-Direct-v0}"
+TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0}"
 
 # Compatibility aliases:
 #   MAX_ITERATIONS applies to Stage A for single-stage smoke/full training.
@@ -26,7 +32,7 @@ STAGE_B_ITERS="${STAGE_B_ITERS:-4000}"
 STAGE_A_SCENARIOS="${STAGE_A_SCENARIOS:-${HISAF_ENABLED_SCENARIOS:-1,2,3,4,5,6,7,8}}"
 STAGE_B_SCENARIOS="${STAGE_B_SCENARIOS:-${HISAF_ENABLED_SCENARIOS:-1,2,3,4,5,6,7,8}}"
 
-STAGE_A_SUFFIX="${STAGE_A_SUFFIX:-${HISAF_EXPERIMENT_SUFFIX:-goal_heading_dynamic_passed_side_danger_lstm}}"
+STAGE_A_SUFFIX="${STAGE_A_SUFFIX:-${HISAF_EXPERIMENT_SUFFIX:-final_veltoken_stage_a}}"
 STAGE_B_SUFFIX="${STAGE_B_SUFFIX:-stageB_dynamic_goaldrive_gated_ep18_roadedge_recovery_sdf_diravoid_metrics_goal05_from_stageA}"
 
 RUN_STAMP="$(date +%Y%m%d_%H%M%S)"

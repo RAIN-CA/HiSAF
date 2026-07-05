@@ -7,6 +7,12 @@ export HISAF_METRICS_INTERVAL_STEPS="${HISAF_METRICS_INTERVAL_STEPS:-200}"
 
 cd /home/dion/workplace/HiSAF/hisaf
 
+if [ -n "${EXPERIMENT_CONFIG:-}" ]; then
+  eval "$(python scripts/hisaf/export_experiment_config.py "$EXPERIMENT_CONFIG" play)"
+  export HISAF_EXPERIMENT_CONFIG_LOADED_PLAY=1
+fi
+
+
 # ============================================================
 # HiSAF LSTM play validation entry
 # ============================================================
