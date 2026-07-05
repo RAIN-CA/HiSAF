@@ -22,7 +22,10 @@ from hisaf.locomotion import (
     JointPDStandLocomotion,
     RslRlGo2FlatLocomotion,
 )
-from .go2_avoidance_basic_reward import compute_basic_abs_reward
+from .go2_avoidance_basic_reward import (
+    compute_basic_abs_reward,
+    compute_multidynamic_stage_b_basic_reward,
+)
 from .go2_avoidance_metrics import init_hisaf_metrics, update_hisaf_metrics
 
 
@@ -692,6 +695,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
             self.num_envs, self.multi_dynamic_obstacle_count, 3, device=self.device
         )
         self.multi_obstacle_vel_w = torch.zeros_like(self.multi_obstacle_pos_w)
+        self.multi_obstacle_speed_buf = torch.zeros(
+            self.num_envs,
+            self.multi_dynamic_obstacle_count,
+            device=self.device,
+        )
         self.multi_obstacle_active = torch.zeros(
             self.num_envs, self.multi_dynamic_obstacle_count, dtype=torch.bool, device=self.device
         )
@@ -1678,7 +1686,13 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
 
     def _get_rewards(self) -> torch.Tensor:
-        if str(getattr(self.cfg, "reward_profile", "full")) == "basic_abs":
+        reward_profile = str(getattr(self.cfg, "reward_profile", "full"))
+        if reward_profile in ("stage_b_basic", "multidynamic_basic", "multidynamic_stage_b_basic"):
+            reward = compute_multidynamic_stage_b_basic_reward(self)
+            update_hisaf_metrics(self, reward)
+            return reward
+
+        if reward_profile == "basic_abs":
             reward = compute_basic_abs_reward(self)
             update_hisaf_metrics(self, reward)
             return reward
@@ -3049,6 +3063,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.multi_obstacle_pos_w[env_ids] = base
         self.multi_obstacle_vel_w[env_ids] = 0.0
+        if hasattr(self, "multi_obstacle_speed_buf"):
+            self.multi_obstacle_speed_buf[env_ids] = 0.0
         self.multi_obstacle_active[env_ids] = False
 
     def _sync_primary_obstacle_from_multi(self, env_ids: torch.Tensor):
@@ -3094,10 +3110,19 @@ class Go2AvoidanceEnv(DirectRLEnv):
         )
         count_per_env = torch.clamp(count_per_env, min=1, max=count_max)
 
+        # Per-obstacle independent randomization.
+        # Shape: [num_reset_envs, num_obstacles]. Do not share radius/speed
+        # between obstacles within the same scenario instance.
         radius = float(self.cfg.obstacle_radius_min) + torch.rand((n, count_max), device=self.device) * (
             float(self.cfg.obstacle_radius_max) - float(self.cfg.obstacle_radius_min)
         )
+        speed = float(self.cfg.dynamic_obstacle_min_speed) + torch.rand((n, count_max), device=self.device) * (
+            float(self.cfg.dynamic_obstacle_max_speed) - float(self.cfg.dynamic_obstacle_min_speed)
+        )
+        speed = speed * float(getattr(self.cfg, "multi_dynamic_speed_scale", 1.0))
+
         self.multi_obstacle_radius_buf[env_ids] = radius
+        self.multi_obstacle_speed_buf[env_ids] = speed
 
         mid_x = float(self.cfg.obstacle_mid_x)
         spacing = float(getattr(self.cfg, "multi_dynamic_spacing_x", 0.65))
@@ -3122,10 +3147,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             x_j = torch.full((len(ids_j),), mid_x + float(base_offsets[j]), device=self.device)
             y_j = side_j * spawn_y_abs
 
-            speed_j = float(self.cfg.dynamic_obstacle_min_speed) + torch.rand(len(ids_j), device=self.device) * (
-                float(self.cfg.dynamic_obstacle_max_speed) - float(self.cfg.dynamic_obstacle_min_speed)
-            )
-            speed_j = speed_j * float(getattr(self.cfg, "multi_dynamic_speed_scale", 1.0))
+            speed_j = self.multi_obstacle_speed_buf[ids_j, j]
 
             self.multi_obstacle_pos_w[ids_j, j] = self.scene.env_origins[ids_j]
             self.multi_obstacle_pos_w[ids_j, j, 0] += x_j
@@ -3166,6 +3188,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
                 self.multi_obstacle_pos_w[env_idx, obs_idx, 1] = self.scene.env_origins[env_idx, 1] + 100.0
                 self.multi_obstacle_pos_w[env_idx, obs_idx, 2] = self.scene.env_origins[env_idx, 2] + 0.35
                 self.multi_obstacle_vel_w[env_idx, obs_idx] = 0.0
+                if hasattr(self, "multi_obstacle_speed_buf"):
+                    self.multi_obstacle_speed_buf[env_idx, obs_idx] = 0.0
 
         ids = torch.nonzero(multi_mask, as_tuple=False).squeeze(-1)
         if len(ids) > 0:

@@ -312,6 +312,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     agent_cfg["seed"] = args_cli.seed if args_cli.seed is not None else agent_cfg["seed"]
     env_cfg.seed = agent_cfg["seed"]
 
+    hisaf_reward_profile = os.environ.get("HISAF_REWARD_PROFILE", "").strip() or os.environ.get("REWARD_PROFILE", "").strip()
+    if hisaf_reward_profile:
+        if hasattr(env_cfg, "reward_profile"):
+            env_cfg.reward_profile = hisaf_reward_profile
+            print(f"[HiSAF] env.reward_profile={hisaf_reward_profile}")
+        else:
+            print(f"[HiSAF][WARN] reward profile requested but env_cfg has no reward_profile: {hisaf_reward_profile}")
+
     # specify directory for logging experiments
     log_root_path = os.path.join("logs", "skrl", agent_cfg["agent"]["experiment"]["directory"])
     log_root_path = os.path.abspath(log_root_path)

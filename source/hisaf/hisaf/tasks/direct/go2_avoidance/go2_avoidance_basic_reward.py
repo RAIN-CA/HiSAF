@@ -410,3 +410,97 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
     )
 
     return reward
+
+
+
+def compute_multidynamic_stage_b_basic_reward(env) -> torch.Tensor:
+    """Stage-B reward for MultiDynamic fine-tuning.
+
+    This reward intentionally keeps only the base navigation terms:
+        - dense forward/progress-to-goal reward
+        - goal-distance reduction
+        - mild goal-distance cost
+        - small time penalty
+        - nearest-obstacle proximity penalty
+        - collision penalty
+        - out-of-road penalty
+        - fall penalty
+        - terminal goal bonus
+
+    It does not use dynamic timing, near-danger shaping, low-risk side shaping,
+    interaction-zone shaping, recenter shaping, or action-side labels.
+    """
+
+    cfg = env.cfg
+    root_pos = env.robot.data.root_pos_w
+
+    env._compute_goal_command()
+
+    to_goal_w = env.goal_pos_w[:, :2] - root_pos[:, :2]
+    goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+
+    prev_root_pos = env.last_robot_pos_w.clone()
+    movement = root_pos[:, :2] - prev_root_pos[:, :2]
+    progress = torch.sum(movement * env.command_dir_w, dim=-1)
+    goal_dist_delta = env.prev_goal_dist - goal_dist
+
+    env.last_robot_pos_w[:] = root_pos
+    env.prev_goal_dist[:] = goal_dist
+    env.progress_buf += progress
+
+    # ------------------------------------------------------------
+    # Obstacle terms.
+    #
+    # MultiDynamic uses all active obstacle centers and takes the nearest one.
+    # This preserves the same observation/action interface while making the
+    # safety signal depend on every active moving obstacle.
+    # ------------------------------------------------------------
+    use_multi = bool(getattr(env, "multi_dynamic_enabled", False)) and hasattr(env, "multi_obstacle_pos_w")
+
+    if use_multi:
+        active = env.multi_obstacle_active
+        if hasattr(env, "_multi_dynamic_scenario_mask"):
+            active = active & env._multi_dynamic_scenario_mask()[:, None]
+
+        dist_all = torch.norm(env.multi_obstacle_pos_w[:, :, :2] - root_pos[:, None, :2], dim=-1)
+        huge = torch.full_like(dist_all, 1.0e6)
+        dist_masked = torch.where(active, dist_all, huge)
+
+        dist_to_obstacle, nearest_idx = dist_masked.min(dim=1)
+        obstacle_considered = active.any(dim=1)
+
+        logical_radius = env.multi_obstacle_radius_buf.gather(
+            1, nearest_idx.unsqueeze(1)
+        ).squeeze(1)
+    else:
+        dist_to_obstacle = torch.norm((env.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = env.scenario_ids == 0
+        obstacle_considered = (~is_baseline) & env.obstacle_active
+        logical_radius = env.obstacle_radius_buf
+
+    collision_distance = logical_radius + float(cfg.robot_safe_radius) * 0.5
+    collision = obstacle_considered & (dist_to_obstacle < collision_distance)
+
+    safe_dist = logical_radius + float(cfg.safety_margin) + float(cfg.robot_safe_radius) + 0.30
+    proximity_penalty = torch.clamp(safe_dist - dist_to_obstacle, min=0.0) / safe_dist.clamp_min(1.0e-6)
+    proximity_penalty = proximity_penalty * obstacle_considered.float()
+
+    local_y = root_pos[:, 1] - env.scene.env_origins[:, 1]
+    out_of_road = torch.abs(local_y) > float(cfg.road_width) * 0.5
+
+    fall_down = root_pos[:, 2] < float(cfg.fall_height_threshold)
+    reached_goal = goal_dist < float(cfg.reached_goal_radius)
+
+    reward = (
+        float(cfg.reward_progress_weight) * progress
+        + float(cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+        - float(cfg.reward_goal_distance_weight) * (goal_dist / max(float(cfg.goal_x), 1.0))
+        - float(cfg.reward_time_penalty)
+        - float(cfg.reward_proximity_weight) * proximity_penalty
+        - float(cfg.reward_collision_weight) * collision.float()
+        - float(cfg.reward_out_of_road_weight) * out_of_road.float()
+        - float(cfg.reward_fall_weight) * fall_down.float()
+        + float(cfg.reward_reached_goal_weight) * reached_goal.float()
+    )
+
+    return reward

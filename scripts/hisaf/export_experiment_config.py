@@ -57,6 +57,7 @@ def main():
     task_id = get_nested(cfg, "task.id")
     scenarios = get_nested(cfg, "task.scenarios")
     model_type = get_nested(cfg, "model.type")
+    reward_profile = get_nested(cfg, "reward.profile")
 
     emit_default("TASK", task_id)
     emit_default("MODEL_TYPE", model_type)
@@ -71,6 +72,9 @@ def main():
     emit_default("HISAF_MODEL_USE_FUTURE_ROLLOUT", as_bool01(get_nested(cfg, "model.use_future_rollout", True)))
     emit_default("HISAF_MODEL_USE_TRANSFORMER_DECODER", as_bool01(get_nested(cfg, "model.use_transformer_decoder", True)))
 
+    emit_default("HISAF_REWARD_PROFILE", reward_profile)
+    emit_default("REWARD_PROFILE", reward_profile)
+
     checkpoint = get_nested(cfg, "checkpoint.path")
     emit_default("CHECKPOINT", checkpoint)
     emit_default("HISAF_CHECKPOINT", checkpoint)
@@ -79,10 +83,15 @@ def main():
         emit_default("NUM_ENVS", get_nested(cfg, "training.num_envs"))
         emit_default("MAX_ITERATIONS", get_nested(cfg, "training.max_iterations"))
         emit_default("STAGE_A_ITERS", get_nested(cfg, "training.max_iterations"))
+        emit_default("STAGE_B_ITERS", get_nested(cfg, "training.stage_b_iterations"))
+
         emit_default("STAGE_A_SCENARIOS", scenarios)
+        emit_default("STAGE_B_SCENARIOS", get_nested(cfg, "training.stage_b_scenarios", scenarios))
         emit_default("HISAF_ENABLED_SCENARIOS", scenarios)
+
         emit_default("HISAF_EXPERIMENT_SUFFIX", experiment_suffix)
         emit_default("STAGE_A_SUFFIX", experiment_suffix)
+        emit_default("STAGE_B_SUFFIX", get_nested(cfg, "training.stage_b_suffix"))
         emit_default("HISAF_METRICS_CSV", as_bool01(get_nested(cfg, "training.metrics_csv", True)))
         emit_default("HISAF_REWARD_ENV_CSV", as_bool01(get_nested(cfg, "training.reward_env_csv", True)))
 
