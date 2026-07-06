@@ -114,7 +114,14 @@ out_root = Path(os.environ["HISAF_EVAL_OUT_ROOT"])
 json_dir = out_root / "json"
 rows = []
 
-for p in sorted(json_dir.glob("scenario_*.json")):
+def _scenario_sort_key(path: Path):
+    stem = path.stem.replace("scenario_", "")
+    try:
+        return int(stem)
+    except Exception:
+        return stem
+
+for p in sorted(json_dir.glob("scenario_*.json"), key=_scenario_sort_key):
     with p.open() as f:
         rows.append(json.load(f))
 
@@ -175,26 +182,26 @@ denom = max(total_done, 1.0)
 
 md_path = out_root / "eval_report.md"
 with md_path.open("w") as f:
-    f.write("# HiSAF Evaluation Report\\n\\n")
-    f.write(f"- Task: `{rows[0].get('task', '')}`\\n")
-    f.write(f"- Model type: `{rows[0].get('model_type', '')}`\\n")
-    f.write(f"- Checkpoint: `{rows[0].get('checkpoint', '')}`\\n")
-    f.write(f"- Num envs: `{rows[0].get('num_envs', '')}`\\n")
-    f.write(f"- Steps per scenario: `{rows[0].get('steps', '')}`\\n")
-    f.write(f"- Scenarios: `{', '.join(str(r.get('scenario')) for r in rows)}`\\n\\n")
+    f.write("# HiSAF Evaluation Report\n\n")
+    f.write(f"- Task: `{rows[0].get('task', '')}`\n")
+    f.write(f"- Model type: `{rows[0].get('model_type', '')}`\n")
+    f.write(f"- Checkpoint: `{rows[0].get('checkpoint', '')}`\n")
+    f.write(f"- Num envs: `{rows[0].get('num_envs', '')}`\n")
+    f.write(f"- Steps per scenario: `{rows[0].get('steps', '')}`\n")
+    f.write(f"- Scenarios: `{', '.join(str(r.get('scenario')) for r in rows)}`\n\n")
 
-    f.write("## Aggregate\\n\\n")
-    f.write(f"- Mean reward across scenario means: `{mean('reward_mean'):.6f}`\\n")
-    f.write(f"- Total done count: `{total_done:.0f}`\\n")
-    f.write(f"- Success rate per done: `{total_success / denom:.6f}`\\n")
-    f.write(f"- Collision rate per done: `{total_collision / denom:.6f}`\\n")
-    f.write(f"- Out-of-road rate per done: `{total_out_of_road / denom:.6f}`\\n")
-    f.write(f"- Fall rate per done: `{total_fall / denom:.6f}`\\n")
-    f.write(f"- Timeout rate per done: `{total_timeout / denom:.6f}`\\n\\n")
+    f.write("## Aggregate\n\n")
+    f.write(f"- Mean reward across scenario means: `{mean('reward_mean'):.6f}`\n")
+    f.write(f"- Total done count: `{total_done:.0f}`\n")
+    f.write(f"- Success rate per done: `{total_success / denom:.6f}`\n")
+    f.write(f"- Collision rate per done: `{total_collision / denom:.6f}`\n")
+    f.write(f"- Out-of-road rate per done: `{total_out_of_road / denom:.6f}`\n")
+    f.write(f"- Fall rate per done: `{total_fall / denom:.6f}`\n")
+    f.write(f"- Timeout rate per done: `{total_timeout / denom:.6f}`\n\n")
 
-    f.write("## Per-scenario summary\\n\\n")
-    f.write("| scenario | reward_mean | done | success_rate | collision_rate | out_of_road_rate | fall_rate | timeout_rate |\\n")
-    f.write("|---:|---:|---:|---:|---:|---:|---:|---:|\\n")
+    f.write("## Per-scenario summary\n\n")
+    f.write("| scenario | reward_mean | done | success_rate | collision_rate | out_of_road_rate | fall_rate | timeout_rate |\n")
+    f.write("|---:|---:|---:|---:|---:|---:|---:|---:|\n")
     for r in rows:
         f.write(
             f"| {r.get('scenario')} "
@@ -204,7 +211,7 @@ with md_path.open("w") as f:
             f"| {float(r.get('collision_rate_per_done', 0.0)):.6f} "
             f"| {float(r.get('out_of_road_rate_per_done', 0.0)):.6f} "
             f"| {float(r.get('fall_rate_per_done', 0.0)):.6f} "
-            f"| {float(r.get('timeout_rate_per_done', 0.0)):.6f} |\\n"
+            f"| {float(r.get('timeout_rate_per_done', 0.0)):.6f} |\n"
         )
 
 print("============================================================")

@@ -14,89 +14,118 @@ fi
 
 
 # ============================================================
-# HiSAF LSTM play validation entry
+# HiSAF play validation entry
 # ============================================================
-# Minimal usage:
-#   bash play.sh           # visual validation, default scene 4 / scenario 3
-#   bash play.sh test      # headless smoke test, default scene 4 / scenario 3
+# Fast usage:
+#   bash play.sh                 # gui, default scenario 9, 4 envs
+#   bash play.sh 9               # gui, scenario 9, 4 envs
+#   bash play.sh 9 4             # gui, scenario 9, 4 envs
+#   bash play.sh 9 4 test        # headless, scenario 9, 4 envs
+#   bash play.sh 9 4 gui 5000    # gui, scenario 9, 4 envs, 5000 steps
 #
-# Scene selection:
-#   bash play.sh 1         # visual scenario 0
-#   bash play.sh 2         # visual scenario 1
-#   bash play.sh 3         # visual scenario 2
-#   bash play.sh 4         # visual scenario 3, dynamic obstacle
+# Optional wrapper:
+#   ./play 9 4
 #
-# Combined:
-#   bash play.sh 4 test    # headless smoke test on scenario 3
-#   bash play.sh 4 gui     # visual validation on scenario 3
+# Positional arguments:
+#   $1 = scenario id, direct env.force_scenario value
+#   $2 = num_envs
+#   $3 = mode: gui | test | headless
+#   $4 = max_steps
 #
-# Optional overrides:
-#   NUM_ENVS=8 bash play.sh
-#   MAX_STEPS=5000 bash play.sh 4
-#   CHECKPOINT=/path/to/best_agent.pt bash play.sh
+# Environment overrides still work:
+#   CHECKPOINT=/path/to/best_agent.pt bash play.sh 9 4
+#   TASK=Isaac-... bash play.sh 9 4
 # ============================================================
 
 ARG1="${1:-}"
 ARG2="${2:-}"
+ARG3="${3:-}"
+ARG4="${4:-}"
 
-DEFAULT_SCENE_ID="4"
+DEFAULT_SCENARIO="${SCENARIO:-9}"
+DEFAULT_NUM_ENVS="${NUM_ENVS:-4}"
 MODE="gui"
 
-# Accept short mode-only commands:
-#   bash play.sh test
-#   bash play.sh headless
-#   bash play.sh gui
-case "$ARG1" in
-  test|headless|h|smoke)
-    SCENE_ID="$DEFAULT_SCENE_ID"
-    MODE="test"
-    ;;
-  gui|vis|visual|v)
-    SCENE_ID="$DEFAULT_SCENE_ID"
-    MODE="gui"
-    ;;
-  "")
-    SCENE_ID="$DEFAULT_SCENE_ID"
-    MODE="gui"
-    ;;
-  *)
-    SCENE_ID="$ARG1"
-    case "$ARG2" in
-      test|headless|h|smoke)
-        MODE="test"
-        ;;
-      gui|vis|visual|v|"")
-        MODE="gui"
-        ;;
-      *)
-        echo "[HiSAF][ERROR] Unknown play mode: $ARG2"
-        echo "Use: test/headless/h/smoke or gui/vis/visual/v"
+is_uint() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
+
+normalize_mode() {
+  case "${1:-gui}" in
+    test|headless|h|smoke)
+      echo "test"
+      ;;
+    gui|vis|visual|v|"")
+      echo "gui"
+      ;;
+    *)
+      echo "__invalid__"
+      ;;
+  esac
+}
+
+SCENARIO="$DEFAULT_SCENARIO"
+NUM_ENVS="$DEFAULT_NUM_ENVS"
+
+if [ -n "$ARG1" ]; then
+  case "$ARG1" in
+    test|headless|h|smoke|gui|vis|visual|v)
+      MODE="$(normalize_mode "$ARG1")"
+      ;;
+    *)
+      if is_uint "$ARG1"; then
+        SCENARIO="$ARG1"
+      else
+        echo "[HiSAF][ERROR] Invalid scenario argument: $ARG1"
+        echo "Usage: bash play.sh [scenario] [num_envs] [gui|test] [max_steps]"
         exit 1
-        ;;
-    esac
-    ;;
-esac
+      fi
+      ;;
+  esac
+fi
 
-case "$SCENE_ID" in
-  1) SCENARIO=0 ;;
-  2) SCENARIO=1 ;;
-  3) SCENARIO=2 ;;
-  4) SCENARIO=3 ;;
-  0) SCENARIO=0 ;;
-  *)
-    echo "[HiSAF][ERROR] Unknown play scene id: $SCENE_ID"
-    echo
-    echo "Usage:"
-    echo "  bash play.sh          # visual scenario 3"
-    echo "  bash play.sh test     # headless scenario 3"
-    echo "  bash play.sh 1        # visual scenario 0"
-    echo "  bash play.sh 4 test   # headless scenario 3"
+if [ -n "$ARG2" ]; then
+  case "$ARG2" in
+    test|headless|h|smoke|gui|vis|visual|v)
+      MODE="$(normalize_mode "$ARG2")"
+      ;;
+    *)
+      if is_uint "$ARG2"; then
+        NUM_ENVS="$ARG2"
+      else
+        echo "[HiSAF][ERROR] Invalid num_envs or mode argument: $ARG2"
+        echo "Usage: bash play.sh [scenario] [num_envs] [gui|test] [max_steps]"
+        exit 1
+      fi
+      ;;
+  esac
+fi
+
+if [ -n "$ARG3" ]; then
+  if is_uint "$ARG3"; then
+    MAX_STEPS="$ARG3"
+  else
+    MODE="$(normalize_mode "$ARG3")"
+    if [ "$MODE" = "__invalid__" ]; then
+      echo "[HiSAF][ERROR] Invalid mode argument: $ARG3"
+      echo "Use: gui or test/headless"
+      exit 1
+    fi
+  fi
+fi
+
+if [ -n "$ARG4" ]; then
+  if is_uint "$ARG4"; then
+    MAX_STEPS="$ARG4"
+  else
+    echo "[HiSAF][ERROR] Invalid max_steps argument: $ARG4"
+    echo "Usage: bash play.sh [scenario] [num_envs] [gui|test] [max_steps]"
     exit 1
-    ;;
-esac
+  fi
+fi
 
-TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0}"
-NUM_ENVS="${NUM_ENVS:-4}"
+TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0}"
+
 
 if [ "$MODE" = "test" ]; then
   export HEADLESS="${HEADLESS:-1}"
@@ -106,7 +135,7 @@ else
   MAX_STEPS="${MAX_STEPS:-3000}"
 fi
 
-DEFAULT_CKPT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt"
+DEFAULT_CKPT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-06_03-29-55_ppo_torch_stageB_multidynamic2_basic_from_final_8000/checkpoints/best_agent.pt"
 CHECKPOINT="${HISAF_CHECKPOINT:-${CHECKPOINT:-$DEFAULT_CKPT}}"
 
 # IsaacLab requires HEADLESS as 0/1.
@@ -167,13 +196,13 @@ export HISAF_SAFE_EVAL_MAX_WZ="${HISAF_SAFE_EVAL_MAX_WZ:-0.5}"
 
 mkdir -p tmp/eval_logs
 STAMP="$(date +%Y%m%d_%H%M%S)"
-LOG="tmp/eval_logs/play_scene${SCENE_ID}_scenario${SCENARIO}_${NUM_ENVS}env_${MAX_STEPS}steps_headless${HEADLESS}_${STAMP}.log"
+LOG="tmp/eval_logs/play_scene${SCENARIO}_scenario${SCENARIO}_${NUM_ENVS}env_${MAX_STEPS}steps_headless${HEADLESS}_${STAMP}.log"
 
 echo "============================================================"
 echo "[HiSAF] play.sh validation"
 echo "============================================================"
 echo "MODE=$MODE"
-echo "SCENE_ID=$SCENE_ID"
+echo "SCENARIO=$SCENARIO"
 echo "SCENARIO=$SCENARIO"
 echo "TASK=$TASK"
 echo "NUM_ENVS=$NUM_ENVS"
