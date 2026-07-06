@@ -587,6 +587,11 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     multi_dynamic_enabled = False
     multi_dynamic_obstacle_count = 3
     multi_dynamic_spacing_x = 0.65
+    # Randomize each obstacle's longitudinal placement around the template.
+    # This prevents scenario-9/10 from becoming a fixed synchronized pattern.
+    multi_dynamic_spacing_x_jitter = 0.30
+    multi_dynamic_center_x_jitter = 0.25
+    multi_dynamic_min_x_gap = 0.25
     multi_dynamic_speed_scale = 1.0
     multi_dynamic_random_mirror = True
     multi_dynamic_use_scaffold_bev = True
@@ -696,6 +701,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
         )
         self.multi_obstacle_vel_w = torch.zeros_like(self.multi_obstacle_pos_w)
         self.multi_obstacle_speed_buf = torch.zeros(
+            self.num_envs,
+            self.multi_dynamic_obstacle_count,
+            device=self.device,
+        )
+        self.multi_obstacle_x_offset_buf = torch.zeros(
             self.num_envs,
             self.multi_dynamic_obstacle_count,
             device=self.device,
@@ -3065,6 +3075,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.multi_obstacle_vel_w[env_ids] = 0.0
         if hasattr(self, "multi_obstacle_speed_buf"):
             self.multi_obstacle_speed_buf[env_ids] = 0.0
+        if hasattr(self, "multi_obstacle_x_offset_buf"):
+            self.multi_obstacle_x_offset_buf[env_ids] = 0.0
         self.multi_obstacle_active[env_ids] = False
 
     def _sync_primary_obstacle_from_multi(self, env_ids: torch.Tensor):
@@ -3126,10 +3138,43 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         mid_x = float(self.cfg.obstacle_mid_x)
         spacing = float(getattr(self.cfg, "multi_dynamic_spacing_x", 0.65))
+        spacing_jitter = max(0.0, float(getattr(self.cfg, "multi_dynamic_spacing_x_jitter", 0.0)))
+        center_jitter = max(0.0, float(getattr(self.cfg, "multi_dynamic_center_x_jitter", 0.0)))
+        min_x_gap = max(0.0, float(getattr(self.cfg, "multi_dynamic_min_x_gap", 0.0)))
         spawn_y_abs = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_spawn_y_margin)
 
+        # Template gives interpretable two/three-obstacle layouts, while
+        # per-obstacle jitter makes every obstacle's front/back road position
+        # independent within the same environment instance.
         base_offsets = torch.tensor([-0.5, 0.5, 0.0], device=self.device)[:count_max] * spacing
         base_sides = torch.tensor([1.0, -1.0, 1.0], device=self.device)[:count_max]
+
+        center_offsets = (torch.rand((n, 1), device=self.device) * 2.0 - 1.0) * center_jitter
+        per_obstacle_jitter = (torch.rand((n, count_max), device=self.device) * 2.0 - 1.0) * spacing_jitter
+        x_offsets = base_offsets.view(1, count_max) + center_offsets + per_obstacle_jitter
+
+        # Keep active obstacles from collapsing into the same longitudinal band.
+        # This is a light geometric guard; it does not synchronize their speeds,
+        # radii, or y-crossing directions.
+        if min_x_gap > 0.0 and count_max > 1:
+            for a, b in ((0, 1), (0, 2), (1, 2)):
+                if b >= count_max:
+                    continue
+                active_pair = (a < count_per_env) & (b < count_per_env)
+                if not torch.any(active_pair):
+                    continue
+
+                d = x_offsets[:, b] - x_offsets[:, a]
+                gap = torch.abs(d)
+                too_close = active_pair & (gap < min_x_gap)
+                if torch.any(too_close):
+                    sign = torch.where(d[too_close] >= 0.0, 1.0, -1.0)
+                    push = 0.5 * (min_x_gap - gap[too_close]).clamp_min(0.0)
+                    x_offsets[too_close, a] -= sign * push
+                    x_offsets[too_close, b] += sign * push
+
+        if hasattr(self, "multi_obstacle_x_offset_buf"):
+            self.multi_obstacle_x_offset_buf[env_ids] = x_offsets
 
         if bool(getattr(self.cfg, "multi_dynamic_random_mirror", True)):
             mirror = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
@@ -3144,7 +3189,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
             ids_j = env_ids[active_j]
             side_j = base_sides[j] * mirror[active_j]
 
-            x_j = torch.full((len(ids_j),), mid_x + float(base_offsets[j]), device=self.device)
+            if hasattr(self, "multi_obstacle_x_offset_buf"):
+                x_j = mid_x + self.multi_obstacle_x_offset_buf[ids_j, j]
+            else:
+                x_j = torch.full((len(ids_j),), mid_x + float(base_offsets[j]), device=self.device)
             y_j = side_j * spawn_y_abs
 
             speed_j = self.multi_obstacle_speed_buf[ids_j, j]
@@ -3190,6 +3238,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
                 self.multi_obstacle_vel_w[env_idx, obs_idx] = 0.0
                 if hasattr(self, "multi_obstacle_speed_buf"):
                     self.multi_obstacle_speed_buf[env_idx, obs_idx] = 0.0
+                if hasattr(self, "multi_obstacle_x_offset_buf"):
+                    self.multi_obstacle_x_offset_buf[env_idx, obs_idx] = 0.0
 
         ids = torch.nonzero(multi_mask, as_tuple=False).squeeze(-1)
         if len(ids) > 0:
