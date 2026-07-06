@@ -1,0 +1,44 @@
+experiment:
+  name: stage_b_mixed_1to8_plus9x4_flexible_anchor_from_final
+  suffix: stage_b_mixed_1to8_plus9x4_flexible_anchor_from_final_8000
+
+task:
+  id: Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  balanced_scenarios: true
+
+model:
+  type: temporal_predictive_lstm_vel_token
+  history_len: 12
+  future_steps: 5
+  velocity_dim: 3
+  use_velocity_token: true
+  velocity_fusion: add
+  use_time_embedding: true
+  use_future_rollout: true
+  use_transformer_decoder: true
+
+reward:
+  profile: stage_b_flexible_single_anchor
+
+training:
+  stage: stage_b
+  num_envs: 2048
+  max_iterations: 8000
+  stage_b_iterations: 8000
+  # Weighted mixed Stage B:
+  #   1-8 preserve original single-obstacle behavior
+  #   9 appears four times to keep strong two-obstacle pressure
+  stage_b_scenarios: [1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9]
+  stage_b_suffix: stageB_mixed_1to8_plus9x4_flexible_anchor_from_final_8000
+  metrics_csv: true
+  reward_env_csv: true
+
+eval:
+  num_envs: 512
+  steps: 1000
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  seed: 42
+
+checkpoint:
+  path: logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt

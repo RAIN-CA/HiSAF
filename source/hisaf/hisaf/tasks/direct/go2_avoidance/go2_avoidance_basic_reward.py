@@ -504,3 +504,199 @@ def compute_multidynamic_stage_b_basic_reward(env) -> torch.Tensor:
     )
 
     return reward
+
+
+
+def compute_multidynamic_stage_b_flexible_single_anchor_reward(env) -> torch.Tensor:
+    """Flexible Stage-B reward with single-obstacle anchor and multi-obstacle rear-pass guidance.
+
+    Design goals:
+        1. keep the basic goal-reaching objective,
+        2. reduce reward-level out-of-road pressure while keeping terminal safety unchanged,
+        3. preserve single-obstacle avoidance behavior on scenarios 1-8,
+        4. for multi-obstacle scenarios, select the primary risk obstacle and prefer passing
+           behind its motion direction instead of crossing in front of it.
+
+    This function does not modify observations, actions, scene assets, termination, or
+    IsaacLab simulation buffers. It only changes reward shaping.
+    """
+
+    cfg = env.cfg
+    device = env.device
+    root_pos = env.robot.data.root_pos_w
+
+    env._compute_goal_command()
+
+    to_goal_w = env.goal_pos_w[:, :2] - root_pos[:, :2]
+    goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+
+    prev_root_pos = env.last_robot_pos_w.clone()
+    movement = root_pos[:, :2] - prev_root_pos[:, :2]
+    progress = torch.sum(movement * env.command_dir_w, dim=-1)
+    goal_dist_delta = env.prev_goal_dist - goal_dist
+
+    env.last_robot_pos_w[:] = root_pos
+    env.prev_goal_dist[:] = goal_dist
+    env.progress_buf += progress
+
+    n = root_pos.shape[0]
+    zero = torch.zeros(n, device=device)
+
+    local_y = root_pos[:, 1] - env.scene.env_origins[:, 1]
+    out_of_road = torch.abs(local_y) > float(cfg.road_width) * 0.5
+    fall_down = root_pos[:, 2] < float(cfg.fall_height_threshold)
+    reached_goal = goal_dist < float(cfg.reached_goal_radius)
+
+    # ------------------------------------------------------------
+    # Single-obstacle anchor for scenarios 1-8.
+    # This avoids the Stage-B mixed policy forgetting the original one-obstacle
+    # behaviors while still keeping the reward much lighter than the full reward.
+    # ------------------------------------------------------------
+    single_dist = torch.norm((env.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+    single_baseline = env.scenario_ids == 0
+    single_considered = (~single_baseline) & env.obstacle_active
+
+    single_radius = env.obstacle_radius_buf
+    single_collision_distance = single_radius + float(cfg.robot_safe_radius) * 0.5
+    single_collision = single_considered & (single_dist < single_collision_distance)
+
+    single_safe_dist = single_radius + float(cfg.safety_margin) + float(cfg.robot_safe_radius) + 0.30
+    single_proximity = torch.clamp(
+        (single_safe_dist - single_dist) / single_safe_dist.clamp_min(1.0e-6),
+        min=0.0,
+        max=1.0,
+    ) * single_considered.float()
+
+    rel_single = env.obstacle_pos_w[:, :2] - root_pos[:, :2]
+    goal_dir = env.command_dir_w
+    goal_normal = torch.stack([-goal_dir[:, 1], goal_dir[:, 0]], dim=-1)
+    single_along_goal = torch.sum(rel_single * goal_dir, dim=-1)
+    single_lateral_goal = torch.abs(torch.sum(rel_single * goal_normal, dim=-1))
+    single_path_relevant = (
+        single_considered
+        & (single_along_goal > -0.30)
+        & (single_along_goal < goal_dist + 0.50)
+        & (single_lateral_goal < float(getattr(cfg, "reward_stage_b_multi_path_corridor_width", 1.10)))
+    )
+
+    single_anchor = single_proximity * (
+        1.0
+        + float(getattr(cfg, "reward_stage_b_single_anchor_path_bonus", 0.50))
+        * single_path_relevant.float()
+    )
+
+    # ------------------------------------------------------------
+    # Multi-obstacle risk terms for scenarios 9/10.
+    # Use all active obstacles for safety, but only the primary-risk obstacle
+    # for front/rear directional shaping to avoid conflicting reward signals.
+    # ------------------------------------------------------------
+    use_multi_buffers = bool(getattr(env, "multi_dynamic_enabled", False)) and hasattr(env, "multi_obstacle_pos_w")
+
+    multi_proximity = zero.clone()
+    multi_front_penalty = zero.clone()
+    multi_rear_reward = zero.clone()
+    multi_collision = torch.zeros(n, dtype=torch.bool, device=device)
+    multi_active_any = torch.zeros(n, dtype=torch.bool, device=device)
+
+    if use_multi_buffers:
+        active = env.multi_obstacle_active
+        if hasattr(env, "_multi_dynamic_scenario_mask"):
+            active = active & env._multi_dynamic_scenario_mask()[:, None]
+
+        multi_active_any = active.any(dim=1)
+
+        obs_pos = env.multi_obstacle_pos_w[:, :, :2]
+        obs_vel = env.multi_obstacle_vel_w[:, :, :2]
+        rel_obs_from_robot = obs_pos - root_pos[:, None, :2]
+        rel_robot_from_obs = -rel_obs_from_robot
+
+        dist_all = torch.norm(rel_obs_from_robot, dim=-1).clamp_min(1.0e-6)
+        radius_all = env.multi_obstacle_radius_buf
+
+        collision_dist_all = radius_all + float(cfg.robot_safe_radius) * 0.5
+        multi_collision_each = active & (dist_all < collision_dist_all)
+        multi_collision = multi_collision_each.any(dim=1)
+
+        safe_dist_all = radius_all + float(cfg.safety_margin) + float(cfg.robot_safe_radius) + 0.30
+        raw_danger = torch.clamp(
+            (safe_dist_all - dist_all) / safe_dist_all.clamp_min(1.0e-6),
+            min=0.0,
+            max=1.0,
+        )
+
+        goal_dir_k = goal_dir[:, None, :]
+        goal_normal_k = torch.stack([-goal_dir[:, 1], goal_dir[:, 0]], dim=-1)[:, None, :]
+
+        along_goal = torch.sum(rel_obs_from_robot * goal_dir_k, dim=-1)
+        lateral_goal = torch.abs(torch.sum(rel_obs_from_robot * goal_normal_k, dim=-1))
+
+        path_relevant = (
+            active
+            & (along_goal > -0.30)
+            & (
+                along_goal
+                < goal_dist[:, None]
+                + float(getattr(cfg, "reward_stage_b_multi_path_after_goal_margin", 0.50))
+            )
+            & (
+                lateral_goal
+                < float(getattr(cfg, "reward_stage_b_multi_path_corridor_width", 1.10))
+            )
+        )
+
+        risk_power = max(float(getattr(cfg, "reward_stage_b_multi_risk_power", 2.0)), 1.0)
+        risk = torch.pow(raw_danger, risk_power) * path_relevant.float()
+
+        huge_neg = torch.full_like(risk, -1.0e6)
+        risk_for_argmax = torch.where(active, risk, huge_neg)
+        primary_idx = torch.argmax(risk_for_argmax, dim=1)
+        primary_risk = risk.gather(1, primary_idx.unsqueeze(1)).squeeze(1)
+        multi_proximity = torch.max(risk, dim=1).values
+
+        speed = torch.norm(obs_vel, dim=-1).clamp_min(1.0e-6)
+        vel_dir = obs_vel / speed.unsqueeze(-1)
+        signed_motion_side = torch.sum(rel_robot_from_obs * vel_dir, dim=-1)
+
+        primary_signed_side = signed_motion_side.gather(1, primary_idx.unsqueeze(1)).squeeze(1)
+        primary_speed = speed.gather(1, primary_idx.unsqueeze(1)).squeeze(1)
+        primary_active = active.gather(1, primary_idx.unsqueeze(1)).squeeze(1)
+
+        side_scale = max(float(getattr(cfg, "reward_stage_b_multi_side_scale", 0.40)), 1.0e-3)
+        front_ratio = torch.sigmoid(primary_signed_side / side_scale)
+        rear_ratio = torch.sigmoid(-primary_signed_side / side_scale)
+
+        progress_gate = torch.clamp(goal_dist_delta / 0.02, min=0.0, max=1.0)
+        speed_gate = (primary_speed > 0.05).float()
+        primary_gate = primary_active.float() * speed_gate
+
+        # Robot in the obstacle's forward side is dangerous; being behind the
+        # primary obstacle is useful only if the robot is still making goal progress.
+        multi_front_penalty = primary_gate * primary_risk * front_ratio
+        multi_rear_reward = primary_gate * primary_risk * rear_ratio * progress_gate
+
+    # For scenarios 9/10, use multi-obstacle collision/proximity.
+    # For scenarios 1-8, use the regular single obstacle signal.
+    collision = torch.where(multi_active_any, multi_collision, single_collision)
+    base_proximity = torch.where(multi_active_any, multi_proximity, single_proximity)
+
+    out_of_road_scale = float(getattr(cfg, "reward_stage_b_out_of_road_scale", 0.40))
+    goal_delta_scale = float(getattr(cfg, "reward_stage_b_goal_delta_scale", 1.15))
+
+    reward = (
+        float(cfg.reward_progress_weight) * progress
+        + float(cfg.reward_goal_distance_delta_weight) * goal_delta_scale * goal_dist_delta
+        - float(cfg.reward_goal_distance_weight) * (goal_dist / max(float(cfg.goal_x), 1.0))
+        - float(cfg.reward_time_penalty)
+        - float(getattr(cfg, "reward_stage_b_multi_proximity_weight", 1.0))
+        * float(cfg.reward_proximity_weight)
+        * base_proximity
+        - float(cfg.reward_collision_weight) * collision.float()
+        - float(cfg.reward_out_of_road_weight) * out_of_road_scale * out_of_road.float()
+        - float(cfg.reward_fall_weight) * fall_down.float()
+        + float(cfg.reward_reached_goal_weight) * reached_goal.float()
+        - float(getattr(cfg, "reward_stage_b_multi_front_penalty_weight", 0.80)) * multi_front_penalty
+        + float(getattr(cfg, "reward_stage_b_multi_rear_reward_weight", 0.45)) * multi_rear_reward
+        - float(getattr(cfg, "reward_stage_b_single_anchor_weight", 0.45)) * single_anchor
+    )
+
+    return reward

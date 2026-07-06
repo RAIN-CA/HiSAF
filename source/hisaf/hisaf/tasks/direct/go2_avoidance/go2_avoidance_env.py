@@ -25,6 +25,7 @@ from hisaf.locomotion import (
 from .go2_avoidance_basic_reward import (
     compute_basic_abs_reward,
     compute_multidynamic_stage_b_basic_reward,
+    compute_multidynamic_stage_b_flexible_single_anchor_reward,
 )
 from .go2_avoidance_metrics import init_hisaf_metrics, update_hisaf_metrics
 
@@ -458,6 +459,22 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     # Current stage reward profile. Use basic_abs to keep the clean base reward.
     # Dynamic-crossing shaping is now appended inside go2_avoidance_basic_reward.py.
     reward_profile = "basic_abs"
+
+    # Stage-B flexible reward profile.
+    # These parameters are intentionally separate from the legacy full reward
+    # so the next multi-dynamic experiment can be compared cleanly against
+    # stage_b_basic.
+    reward_stage_b_out_of_road_scale = 0.40
+    reward_stage_b_goal_delta_scale = 1.15
+    reward_stage_b_multi_proximity_weight = 1.0
+    reward_stage_b_multi_risk_power = 2.0
+    reward_stage_b_multi_front_penalty_weight = 0.80
+    reward_stage_b_multi_rear_reward_weight = 0.45
+    reward_stage_b_multi_side_scale = 0.40
+    reward_stage_b_multi_path_corridor_width = 1.10
+    reward_stage_b_multi_path_after_goal_margin = 0.50
+    reward_stage_b_single_anchor_weight = 0.45
+    reward_stage_b_single_anchor_path_bonus = 0.50
 
     # Dynamic crossing reward extension for basic_abs.
     # Time-aware front/rear crossing:
@@ -1697,6 +1714,15 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
     def _get_rewards(self) -> torch.Tensor:
         reward_profile = str(getattr(self.cfg, "reward_profile", "full"))
+        if reward_profile in (
+            "stage_b_flexible_single_anchor",
+            "multidynamic_flexible_single_anchor",
+            "stage_b_flexible",
+        ):
+            reward = compute_multidynamic_stage_b_flexible_single_anchor_reward(self)
+            update_hisaf_metrics(self, reward)
+            return reward
+
         if reward_profile in ("stage_b_basic", "multidynamic_basic", "multidynamic_stage_b_basic"):
             reward = compute_multidynamic_stage_b_basic_reward(self)
             update_hisaf_metrics(self, reward)
