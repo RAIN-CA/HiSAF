@@ -544,6 +544,18 @@ def compute_multidynamic_stage_b_flexible_single_anchor_reward(env) -> torch.Ten
 
     local_y = root_pos[:, 1] - env.scene.env_origins[:, 1]
     out_of_road = torch.abs(local_y) > float(cfg.road_width) * 0.5
+    raw_out_of_road = out_of_road
+    if (
+        bool(getattr(cfg, "multi_dynamic_ignore_out_of_road_reward", False))
+        and bool(getattr(env, "multi_dynamic_enabled", False))
+        and hasattr(env, "_multi_dynamic_scenario_mask")
+    ):
+        multi_mask_for_reward = env._multi_dynamic_scenario_mask()
+        out_of_road = torch.where(
+            multi_mask_for_reward,
+            torch.zeros_like(out_of_road, dtype=torch.bool),
+            out_of_road,
+        )
     fall_down = root_pos[:, 2] < float(cfg.fall_height_threshold)
     reached_goal = goal_dist < float(cfg.reached_goal_radius)
 

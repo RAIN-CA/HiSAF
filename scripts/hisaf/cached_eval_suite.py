@@ -120,6 +120,10 @@ def run_one_eval(
         "success_ignore_out_of_road": args.success_ignore_out_of_road,
         "hard_road_tolerance_m": args.hard_road_tolerance_m,
         "multi_dynamic_hard_road_tolerance_m": args.multi_dynamic_hard_road_tolerance_m,
+        "multi_dynamic_ignore_out_of_road_termination": args.multi_dynamic_ignore_out_of_road_termination,
+        "multi_dynamic_ignore_out_of_road_reward": args.multi_dynamic_ignore_out_of_road_reward,
+        "multi_dynamic_ignore_out_of_road_termination": args.multi_dynamic_ignore_out_of_road_termination,
+        "multi_dynamic_ignore_out_of_road_reward": args.multi_dynamic_ignore_out_of_road_reward,
         "seed": seed,
     }
 
@@ -170,6 +174,8 @@ def run_one_eval(
             "SUCCESS_IGNORE_OUT_OF_ROAD": str(args.success_ignore_out_of_road),
             "HARD_ROAD_TOLERANCE_M": str(args.hard_road_tolerance_m),
             "MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M": str(args.multi_dynamic_hard_road_tolerance_m),
+            "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION": str(args.multi_dynamic_ignore_out_of_road_termination),
+            "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD": str(args.multi_dynamic_ignore_out_of_road_reward),
         })
 
         with log_path.open("w") as log_f:
@@ -476,6 +482,8 @@ def main() -> None:
     parser.add_argument("--success-ignore-out-of-road", default="0")
     parser.add_argument("--hard-road-tolerance-m", default="0.0")
     parser.add_argument("--multi-dynamic-hard-road-tolerance-m", default="0.0")
+    parser.add_argument("--multi-dynamic-ignore-out-of-road-termination", default="0")
+    parser.add_argument("--multi-dynamic-ignore-out-of-road-reward", default="0")
     parser.add_argument("--record-root", default="outputs/eval_records")
     parser.add_argument("--suite-root", default="")
     parser.add_argument("--force", action="store_true")

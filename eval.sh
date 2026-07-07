@@ -23,6 +23,8 @@ SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M="${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M
 SUCCESS_IGNORE_OUT_OF_ROAD="${SUCCESS_IGNORE_OUT_OF_ROAD:-0}"
 HARD_ROAD_TOLERANCE_M="${HARD_ROAD_TOLERANCE_M:-0.0}"
 MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M="${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M:-0.0}"
+HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION:-0}"
+HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD:-0}"
 
 SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA="false"
 case "${SUCCESS_IGNORE_OUT_OF_ROAD,,}" in
@@ -86,6 +88,8 @@ echo "SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M=${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERA
 echo "SUCCESS_IGNORE_OUT_OF_ROAD=${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}"
 echo "HARD_ROAD_TOLERANCE_M=${HARD_ROAD_TOLERANCE_M}"
 echo "MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M=${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}"
+echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION=${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION}"
+echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD=${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD}"
 echo "CHECKPOINT=${CHECKPOINT}"
 echo "OUT_ROOT=${OUT_ROOT}"
 echo "============================================================"
@@ -121,6 +125,8 @@ for SCENARIO in "${SCENARIO_ARRAY[@]}"; do
     env.success_ignore_out_of_road="${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}" \
     env.hard_road_tolerance_m="${HARD_ROAD_TOLERANCE_M}" \
     env.multi_dynamic_hard_road_tolerance_m="${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}" \
+    env.multi_dynamic_ignore_out_of_road_termination="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION}" \
+    env.multi_dynamic_ignore_out_of_road_reward="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD}" \
     2>&1 | tee "${LOG_OUT}"
 done
 
@@ -173,6 +179,8 @@ preferred_cols = [
     "success_ignore_out_of_road",
     "hard_road_tolerance_m",
     "multi_dynamic_hard_road_tolerance_m",
+    "multi_dynamic_ignore_out_of_road_termination",
+    "multi_dynamic_ignore_out_of_road_reward",
     "fall_count",
     "fall_rate_per_done",
     "timeout_count",

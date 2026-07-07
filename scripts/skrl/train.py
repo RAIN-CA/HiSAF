@@ -320,6 +320,44 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         else:
             print(f"[HiSAF][WARN] reward profile requested but env_cfg has no reward_profile: {hisaf_reward_profile}")
 
+    def _hisaf_bool_env(name: str) -> bool | None:
+        value = os.environ.get(name, "").strip().lower()
+        if value == "":
+            return None
+        return value in ("1", "true", "yes", "on")
+
+    ignore_term = _hisaf_bool_env("HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION")
+    if ignore_term is not None:
+        if hasattr(env_cfg, "multi_dynamic_ignore_out_of_road_termination"):
+            env_cfg.multi_dynamic_ignore_out_of_road_termination = ignore_term
+            print(f"[HiSAF] env.multi_dynamic_ignore_out_of_road_termination={ignore_term}")
+        else:
+            print("[HiSAF][WARN] env_cfg has no multi_dynamic_ignore_out_of_road_termination")
+
+    ignore_reward = _hisaf_bool_env("HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD")
+    if ignore_reward is not None:
+        if hasattr(env_cfg, "multi_dynamic_ignore_out_of_road_reward"):
+            env_cfg.multi_dynamic_ignore_out_of_road_reward = ignore_reward
+            print(f"[HiSAF] env.multi_dynamic_ignore_out_of_road_reward={ignore_reward}")
+        else:
+            print("[HiSAF][WARN] env_cfg has no multi_dynamic_ignore_out_of_road_reward")
+
+    multi_hard_tol = os.environ.get("MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M", "").strip()
+    if multi_hard_tol:
+        if hasattr(env_cfg, "multi_dynamic_hard_road_tolerance_m"):
+            env_cfg.multi_dynamic_hard_road_tolerance_m = float(multi_hard_tol)
+            print(f"[HiSAF] env.multi_dynamic_hard_road_tolerance_m={multi_hard_tol}")
+        else:
+            print("[HiSAF][WARN] env_cfg has no multi_dynamic_hard_road_tolerance_m")
+
+    multi_success_tol = os.environ.get("SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M", "").strip()
+    if multi_success_tol:
+        if hasattr(env_cfg, "success_multi_dynamic_road_tolerance_m"):
+            env_cfg.success_multi_dynamic_road_tolerance_m = float(multi_success_tol)
+            print(f"[HiSAF] env.success_multi_dynamic_road_tolerance_m={multi_success_tol}")
+        else:
+            print("[HiSAF][WARN] env_cfg has no success_multi_dynamic_road_tolerance_m")
+
     # specify directory for logging experiments
     log_root_path = os.path.join("logs", "skrl", agent_cfg["agent"]["experiment"]["directory"])
     log_root_path = os.path.abspath(log_root_path)

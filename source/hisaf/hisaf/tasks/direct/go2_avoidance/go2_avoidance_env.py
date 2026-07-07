@@ -468,6 +468,8 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     success_ignore_out_of_road = False
     hard_road_tolerance_m = 0.0
     multi_dynamic_hard_road_tolerance_m = 0.0
+    multi_dynamic_ignore_out_of_road_termination = False
+    multi_dynamic_ignore_out_of_road_reward = False
 
     # Stage-B flexible reward profile.
     # These parameters are intentionally separate from the legacy full reward
@@ -2448,6 +2450,18 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         termination_out_of_road = torch.abs(local_y) > (hard_road_half_width + hard_road_tolerance)
 
+        if (
+            bool(getattr(self.cfg, "multi_dynamic_ignore_out_of_road_termination", False))
+            and bool(getattr(self, "multi_dynamic_enabled", False))
+            and hasattr(self, "_multi_dynamic_scenario_mask")
+        ):
+            multi_mask = self._multi_dynamic_scenario_mask()
+            termination_out_of_road = torch.where(
+                multi_mask,
+                torch.zeros_like(termination_out_of_road, dtype=torch.bool),
+                termination_out_of_road,
+            )
+
         goal_dist = torch.norm(self.goal_pos_w[:, :2] - root_pos[:, :2], dim=-1)
         reached_goal = goal_dist < float(self.cfg.reached_goal_radius)
         fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
@@ -2474,7 +2488,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         success_out_of_road = torch.abs(local_y) > (hard_road_half_width + success_road_tolerance)
         if bool(getattr(self.cfg, "success_ignore_out_of_road", False)):
-            success_out_of_road = torch.zeros_like(out_of_road, dtype=torch.bool)
+            success_out_of_road = torch.zeros_like(success_out_of_road, dtype=torch.bool)
 
         self._last_collision = collision
         self._last_out_of_road = raw_out_of_road
@@ -2495,7 +2509,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
             self.hisaf_done_count += float(done_float_for_metrics.sum().detach().cpu().item())
             self.hisaf_success_count += float((success.float() * done_float_for_metrics).sum().detach().cpu().item())
             self.hisaf_collision_count += float((collision.float() * done_float_for_metrics).sum().detach().cpu().item())
-            self.hisaf_out_of_road_count += float((out_of_road.float() * done_float_for_metrics).sum().detach().cpu().item())
+            self.hisaf_out_of_road_count += float((raw_out_of_road.float() * done_float_for_metrics).sum().detach().cpu().item())
             self.hisaf_fall_count += float((fall_down.float() * done_float_for_metrics).sum().detach().cpu().item())
             self.hisaf_timeout_count += float((time_out.float() * done_float_for_metrics).sum().detach().cpu().item())
             self.hisaf_goal_dist_done_sum += float((goal_dist * done_float_for_metrics).sum().detach().cpu().item())

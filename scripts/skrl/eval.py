@@ -307,6 +307,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     eval_success_count = 0.0
     eval_collision_count = 0.0
     eval_out_of_road_count = 0.0
+    eval_termination_out_of_road_count = 0.0
     eval_fall_count = 0.0
     eval_timeout_count = 0.0
     eval_success_out_of_road_count = 0.0
@@ -345,6 +346,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             reached_goal = _raw_bool_attr_flat(raw_env, "_last_reached_goal", done_mask)
             collision = _raw_bool_attr_flat(raw_env, "_last_collision", done_mask)
             out_of_road = _raw_bool_attr_flat(raw_env, "_last_out_of_road", done_mask)
+            if hasattr(raw_env, "_last_termination_out_of_road"):
+                termination_out_of_road = _raw_bool_attr_flat(raw_env, "_last_termination_out_of_road", done_mask)
+            else:
+                termination_out_of_road = out_of_road
             if hasattr(raw_env, "_last_success_out_of_road"):
                 success_out_of_road = _raw_bool_attr_flat(raw_env, "_last_success_out_of_road", done_mask)
             else:
@@ -358,6 +363,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             eval_success_count += float((success & done_mask).float().sum().cpu().item())
             eval_collision_count += float((collision & done_mask).float().sum().cpu().item())
             eval_out_of_road_count += float((out_of_road & done_mask).float().sum().cpu().item())
+            eval_termination_out_of_road_count += float((termination_out_of_road & done_mask).float().sum().cpu().item())
             eval_success_out_of_road_count += float((success_out_of_road & done_mask).float().sum().cpu().item())
             eval_fall_count += float((fall_down & done_mask).float().sum().cpu().item())
             eval_timeout_count += float((time_out & done_mask).float().sum().cpu().item())
@@ -371,6 +377,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     success_count = eval_success_count
     collision_count = eval_collision_count
     out_of_road_count = eval_out_of_road_count
+    termination_out_of_road_count = eval_termination_out_of_road_count
     fall_count = eval_fall_count
     timeout_count = eval_timeout_count
     success_out_of_road_count = eval_success_out_of_road_count
@@ -396,17 +403,23 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "success_count": success_count,
         "collision_count": collision_count,
         "out_of_road_count": out_of_road_count,
+        "termination_out_of_road_count": termination_out_of_road_count,
         "success_out_of_road_count": success_out_of_road_count,
         "success_road_tolerance_m": float(getattr(raw_env.cfg, "success_road_tolerance_m", 0.0)),
         "success_multi_dynamic_road_tolerance_m": float(
             getattr(raw_env.cfg, "success_multi_dynamic_road_tolerance_m", 0.0)
         ),
         "success_ignore_out_of_road": bool(getattr(raw_env.cfg, "success_ignore_out_of_road", False)),
+        "hard_road_tolerance_m": float(getattr(raw_env.cfg, "hard_road_tolerance_m", 0.0)),
+        "multi_dynamic_hard_road_tolerance_m": float(getattr(raw_env.cfg, "multi_dynamic_hard_road_tolerance_m", 0.0)),
+        "multi_dynamic_ignore_out_of_road_termination": bool(getattr(raw_env.cfg, "multi_dynamic_ignore_out_of_road_termination", False)),
+        "multi_dynamic_ignore_out_of_road_reward": bool(getattr(raw_env.cfg, "multi_dynamic_ignore_out_of_road_reward", False)),
         "fall_count": fall_count,
         "timeout_count": timeout_count,
         "success_rate_per_done": success_count / denom_done,
         "collision_rate_per_done": collision_count / denom_done,
         "out_of_road_rate_per_done": out_of_road_count / denom_done,
+        "termination_out_of_road_rate_per_done": termination_out_of_road_count / denom_done,
         "success_out_of_road_rate_per_done": success_out_of_road_count / denom_done,
         "fall_rate_per_done": fall_count / denom_done,
         "timeout_rate_per_done": timeout_count / denom_done,

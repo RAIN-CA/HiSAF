@@ -75,6 +75,27 @@ def main():
     emit_default("HISAF_REWARD_PROFILE", reward_profile)
     emit_default("REWARD_PROFILE", reward_profile)
 
+    overrides = get_nested(cfg, "overrides", {}) or {}
+
+    emit_default(
+        "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION",
+        as_bool01(get_nested(overrides, "multi_dynamic_ignore_out_of_road_termination"))
+        if "multi_dynamic_ignore_out_of_road_termination" in overrides else None,
+    )
+    emit_default(
+        "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD",
+        as_bool01(get_nested(overrides, "multi_dynamic_ignore_out_of_road_reward"))
+        if "multi_dynamic_ignore_out_of_road_reward" in overrides else None,
+    )
+    emit_default(
+        "SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M",
+        get_nested(overrides, "success_multi_dynamic_road_tolerance_m"),
+    )
+    emit_default(
+        "MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M",
+        get_nested(overrides, "multi_dynamic_hard_road_tolerance_m"),
+    )
+
     checkpoint = get_nested(cfg, "checkpoint.path")
     emit_default("CHECKPOINT", checkpoint)
     emit_default("HISAF_CHECKPOINT", checkpoint)
