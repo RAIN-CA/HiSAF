@@ -18,6 +18,18 @@ NUM_ENVS="${NUM_ENVS:-512}"
 EVAL_STEPS="${EVAL_STEPS:-100}"
 SCENARIOS="${SCENARIOS:-1,2,3,4,5,6,7,8}"
 SEED="${SEED:-42}"
+SUCCESS_ROAD_TOLERANCE_M="${SUCCESS_ROAD_TOLERANCE_M:-0.0}"
+SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M="${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M:-0.0}"
+SUCCESS_IGNORE_OUT_OF_ROAD="${SUCCESS_IGNORE_OUT_OF_ROAD:-0}"
+HARD_ROAD_TOLERANCE_M="${HARD_ROAD_TOLERANCE_M:-0.0}"
+MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M="${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M:-0.0}"
+
+SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA="false"
+case "${SUCCESS_IGNORE_OUT_OF_ROAD,,}" in
+  1|true|yes|on)
+    SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA="true"
+    ;;
+esac
 
 export HISAF_USE_TRANSFORMER_MODEL=1
 export HISAF_MODEL_TYPE="${MODEL_TYPE}"
@@ -69,6 +81,11 @@ echo "NUM_ENVS=${NUM_ENVS}"
 echo "EVAL_STEPS=${EVAL_STEPS}"
 echo "SCENARIOS=${SCENARIOS}"
 echo "SEED=${SEED}"
+echo "SUCCESS_ROAD_TOLERANCE_M=${SUCCESS_ROAD_TOLERANCE_M}"
+echo "SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M=${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M}"
+echo "SUCCESS_IGNORE_OUT_OF_ROAD=${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}"
+echo "HARD_ROAD_TOLERANCE_M=${HARD_ROAD_TOLERANCE_M}"
+echo "MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M=${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}"
 echo "CHECKPOINT=${CHECKPOINT}"
 echo "OUT_ROOT=${OUT_ROOT}"
 echo "============================================================"
@@ -99,6 +116,11 @@ for SCENARIO in "${SCENARIO_ARRAY[@]}"; do
     --output_json "${JSON_OUT}" \
     --headless \
     env.force_scenario="${SCENARIO}" \
+    env.success_road_tolerance_m="${SUCCESS_ROAD_TOLERANCE_M}" \
+    env.success_multi_dynamic_road_tolerance_m="${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M}" \
+    env.success_ignore_out_of_road="${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}" \
+    env.hard_road_tolerance_m="${HARD_ROAD_TOLERANCE_M}" \
+    env.multi_dynamic_hard_road_tolerance_m="${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}" \
     2>&1 | tee "${LOG_OUT}"
 done
 
@@ -142,6 +164,15 @@ preferred_cols = [
     "collision_rate_per_done",
     "out_of_road_count",
     "out_of_road_rate_per_done",
+    "termination_out_of_road_count",
+    "termination_out_of_road_rate_per_done",
+    "success_out_of_road_count",
+    "success_out_of_road_rate_per_done",
+    "success_road_tolerance_m",
+    "success_multi_dynamic_road_tolerance_m",
+    "success_ignore_out_of_road",
+    "hard_road_tolerance_m",
+    "multi_dynamic_hard_road_tolerance_m",
     "fall_count",
     "fall_rate_per_done",
     "timeout_count",

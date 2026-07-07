@@ -460,6 +460,15 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     # Dynamic-crossing shaping is now appended inside go2_avoidance_basic_reward.py.
     reward_profile = "basic_abs"
 
+    # Evaluation success-definition controls.
+    # These do not change collision, fall, hard out-of-road termination, or reward.
+    # They only define whether a reached-goal episode is counted as success.
+    success_road_tolerance_m = 0.0
+    success_multi_dynamic_road_tolerance_m = 0.0
+    success_ignore_out_of_road = False
+    hard_road_tolerance_m = 0.0
+    multi_dynamic_hard_road_tolerance_m = 0.0
+
     # Stage-B flexible reward profile.
     # These parameters are intentionally separate from the legacy full reward
     # so the next multi-dynamic experiment can be compared cleanly against
@@ -2418,25 +2427,69 @@ class Go2AvoidanceEnv(DirectRLEnv):
             collision = collision | self._compute_multi_dynamic_collision(root_pos)
 
         local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
-        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+        hard_road_half_width = self.cfg.road_width * 0.5
+        raw_out_of_road = torch.abs(local_y) > hard_road_half_width
+
+        hard_road_tolerance = torch.full_like(
+            local_y,
+            max(0.0, float(getattr(self.cfg, "hard_road_tolerance_m", 0.0))),
+        )
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "_multi_dynamic_scenario_mask"):
+            multi_hard_tol = max(
+                0.0,
+                float(getattr(self.cfg, "multi_dynamic_hard_road_tolerance_m", 0.0)),
+            )
+            multi_mask = self._multi_dynamic_scenario_mask()
+            hard_road_tolerance = torch.where(
+                multi_mask,
+                torch.maximum(hard_road_tolerance, torch.full_like(local_y, multi_hard_tol)),
+                hard_road_tolerance,
+            )
+
+        termination_out_of_road = torch.abs(local_y) > (hard_road_half_width + hard_road_tolerance)
 
         goal_dist = torch.norm(self.goal_pos_w[:, :2] - root_pos[:, :2], dim=-1)
         reached_goal = goal_dist < float(self.cfg.reached_goal_radius)
         fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
         in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
 
-        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+        terminated = reached_goal | ((collision | termination_out_of_road | fall_down) & (~in_grace))
         time_out = self.episode_length_buf >= self.max_episode_length - 1
 
+        success_road_tolerance = torch.full_like(
+            local_y,
+            max(0.0, float(getattr(self.cfg, "success_road_tolerance_m", 0.0))),
+        )
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "_multi_dynamic_scenario_mask"):
+            multi_success_tol = max(
+                0.0,
+                float(getattr(self.cfg, "success_multi_dynamic_road_tolerance_m", 0.0)),
+            )
+            multi_mask = self._multi_dynamic_scenario_mask()
+            success_road_tolerance = torch.where(
+                multi_mask,
+                torch.maximum(success_road_tolerance, torch.full_like(local_y, multi_success_tol)),
+                success_road_tolerance,
+            )
+
+        success_out_of_road = torch.abs(local_y) > (hard_road_half_width + success_road_tolerance)
+        if bool(getattr(self.cfg, "success_ignore_out_of_road", False)):
+            success_out_of_road = torch.zeros_like(out_of_road, dtype=torch.bool)
+
         self._last_collision = collision
-        self._last_out_of_road = out_of_road
+        self._last_out_of_road = raw_out_of_road
+        self._last_raw_out_of_road = raw_out_of_road
+        self._last_termination_out_of_road = termination_out_of_road
+        self._last_success_out_of_road = success_out_of_road
+        self._last_hard_road_tolerance_m = hard_road_tolerance
+        self._last_success_road_tolerance_m = success_road_tolerance
         self._last_reached_goal = reached_goal
         self._last_fall_down = fall_down
         self._last_time_out = time_out
 
         # Iteration-level success/failure counters.
         done_any_for_metrics = terminated | time_out
-        success = reached_goal & (~collision) & (~out_of_road) & (~fall_down)
+        success = reached_goal & (~collision) & (~success_out_of_road) & (~fall_down)
         if hasattr(self, "hisaf_done_count"):
             done_float_for_metrics = done_any_for_metrics.float()
             self.hisaf_done_count += float(done_float_for_metrics.sum().detach().cpu().item())
@@ -2462,7 +2515,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         log["episode/reached_goal_rate"] = (reached_goal.float() * done_float).sum() / denom
         log["episode/collision_rate"] = (collision.float() * done_float).sum() / denom
-        log["episode/out_of_road_rate"] = (out_of_road.float() * done_float).sum() / denom
+        log["episode/out_of_road_rate"] = (raw_out_of_road.float() * done_float).sum() / denom
+        log["episode/termination_out_of_road_rate"] = (termination_out_of_road.float() * done_float).sum() / denom
+        log["episode/success_out_of_road_rate"] = (success_out_of_road.float() * done_float).sum() / denom
+        log["episode/success_rate"] = (success.float() * done_float).sum() / denom
         log["episode/fall_rate"] = (fall_down.float() * done_float).sum() / denom
         log["episode/timeout_rate"] = (time_out.float() * done_float).sum() / denom
         log["episode/mean_goal_dist_on_done"] = (goal_dist * done_float).sum() / denom

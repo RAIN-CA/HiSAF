@@ -309,6 +309,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     eval_out_of_road_count = 0.0
     eval_fall_count = 0.0
     eval_timeout_count = 0.0
+    eval_success_out_of_road_count = 0.0
 
     start_time = time.time()
 
@@ -344,15 +345,20 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             reached_goal = _raw_bool_attr_flat(raw_env, "_last_reached_goal", done_mask)
             collision = _raw_bool_attr_flat(raw_env, "_last_collision", done_mask)
             out_of_road = _raw_bool_attr_flat(raw_env, "_last_out_of_road", done_mask)
+            if hasattr(raw_env, "_last_success_out_of_road"):
+                success_out_of_road = _raw_bool_attr_flat(raw_env, "_last_success_out_of_road", done_mask)
+            else:
+                success_out_of_road = out_of_road
             fall_down = _raw_bool_attr_flat(raw_env, "_last_fall_down", done_mask)
             time_out = _raw_bool_attr_flat(raw_env, "_last_time_out", done_mask)
 
-            success = reached_goal & (~collision) & (~out_of_road) & (~fall_down)
+            success = reached_goal & (~collision) & (~success_out_of_road) & (~fall_down)
 
             eval_done_count += float(done_mask.float().sum().cpu().item())
             eval_success_count += float((success & done_mask).float().sum().cpu().item())
             eval_collision_count += float((collision & done_mask).float().sum().cpu().item())
             eval_out_of_road_count += float((out_of_road & done_mask).float().sum().cpu().item())
+            eval_success_out_of_road_count += float((success_out_of_road & done_mask).float().sum().cpu().item())
             eval_fall_count += float((fall_down & done_mask).float().sum().cpu().item())
             eval_timeout_count += float((time_out & done_mask).float().sum().cpu().item())
 
@@ -367,6 +373,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     out_of_road_count = eval_out_of_road_count
     fall_count = eval_fall_count
     timeout_count = eval_timeout_count
+    success_out_of_road_count = eval_success_out_of_road_count
 
     denom_done = max(done_count, 1.0)
     denom_rewards = max(reward_numel, 1)
@@ -389,11 +396,18 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "success_count": success_count,
         "collision_count": collision_count,
         "out_of_road_count": out_of_road_count,
+        "success_out_of_road_count": success_out_of_road_count,
+        "success_road_tolerance_m": float(getattr(raw_env.cfg, "success_road_tolerance_m", 0.0)),
+        "success_multi_dynamic_road_tolerance_m": float(
+            getattr(raw_env.cfg, "success_multi_dynamic_road_tolerance_m", 0.0)
+        ),
+        "success_ignore_out_of_road": bool(getattr(raw_env.cfg, "success_ignore_out_of_road", False)),
         "fall_count": fall_count,
         "timeout_count": timeout_count,
         "success_rate_per_done": success_count / denom_done,
         "collision_rate_per_done": collision_count / denom_done,
         "out_of_road_rate_per_done": out_of_road_count / denom_done,
+        "success_out_of_road_rate_per_done": success_out_of_road_count / denom_done,
         "fall_rate_per_done": fall_count / denom_done,
         "timeout_rate_per_done": timeout_count / denom_done,
         "cmd_vx_mean": _safe_float_attr(raw_env, "hisaf_cmd_vx_mean", 0.0),
