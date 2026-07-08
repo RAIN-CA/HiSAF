@@ -53,6 +53,8 @@ python scripts/hisaf/cached_eval_suite.py \
   --success-ignore-out-of-road "${SUCCESS_IGNORE_OUT_OF_ROAD:-0}" \
   --hard-road-tolerance-m "${HARD_ROAD_TOLERANCE_M:-0.0}" \
   --multi-dynamic-hard-road-tolerance-m "${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M:-0.0}" \
+  --multi-dynamic-ignore-out-of-road-termination "${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION:-0}" \
+  --multi-dynamic-ignore-out-of-road-reward "${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD:-0}" \
   --record-root "${EVAL_RECORD_ROOT:-outputs/eval_records}" \
   ${SUITE_ROOT:+--suite-root "$SUITE_ROOT"} \
   ${FORCE_EVAL:+--force}

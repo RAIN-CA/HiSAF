@@ -240,6 +240,32 @@ def _raw_bool_attr_flat(obj: Any, name: str, reference: torch.Tensor) -> torch.T
     padded[: out.numel()] = out
     return padded
 
+def _raw_float_attr_flat(obj: Any, name: str, reference: torch.Tensor, default: float = 0.0) -> torch.Tensor:
+    """Read raw_env float vector and align it with the done mask."""
+    val = getattr(obj, name, None)
+    if val is None:
+        return torch.full_like(reference, float(default), dtype=torch.float32)
+
+    if torch.is_tensor(val):
+        out = val.detach().float().reshape(-1)
+    else:
+        try:
+            out = torch.as_tensor(val).float().reshape(-1)
+        except Exception:
+            return torch.full_like(reference, float(default), dtype=torch.float32)
+
+    out = out.to(device=reference.device)
+    if out.numel() == reference.numel():
+        return out
+
+    if out.numel() > reference.numel():
+        return out[: reference.numel()]
+
+    padded = torch.full_like(reference, float(default), dtype=torch.float32)
+    padded[: out.numel()] = out
+    return padded
+
+
 def _safe_float_attr(obj: Any, name: str, default: float = 0.0) -> float:
     val = getattr(obj, name, default)
     if torch.is_tensor(val):
@@ -305,12 +331,18 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     # training metrics code may reset them at rollout boundaries.
     eval_done_count = 0.0
     eval_success_count = 0.0
+    eval_goal_reach_success_count = 0.0
     eval_collision_count = 0.0
     eval_out_of_road_count = 0.0
     eval_termination_out_of_road_count = 0.0
     eval_fall_count = 0.0
     eval_timeout_count = 0.0
     eval_success_out_of_road_count = 0.0
+    eval_road_offset_ratio_done_sum = 0.0
+    eval_road_offset_done_count = 0.0
+    eval_road_offset_gt_5pct_count = 0.0
+    eval_road_offset_gt_10pct_count = 0.0
+    eval_road_offset_gt_15pct_count = 0.0
 
     start_time = time.time()
 
@@ -357,16 +389,25 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             fall_down = _raw_bool_attr_flat(raw_env, "_last_fall_down", done_mask)
             time_out = _raw_bool_attr_flat(raw_env, "_last_time_out", done_mask)
 
+            goal_reach_success = reached_goal & (~collision) & (~fall_down)
             success = reached_goal & (~collision) & (~success_out_of_road) & (~fall_down)
+            road_offset_ratio = _raw_float_attr_flat(raw_env, "_last_road_offset_ratio", done_mask, default=0.0)
 
             eval_done_count += float(done_mask.float().sum().cpu().item())
             eval_success_count += float((success & done_mask).float().sum().cpu().item())
+            eval_goal_reach_success_count += float((goal_reach_success & done_mask).float().sum().cpu().item())
             eval_collision_count += float((collision & done_mask).float().sum().cpu().item())
             eval_out_of_road_count += float((out_of_road & done_mask).float().sum().cpu().item())
             eval_termination_out_of_road_count += float((termination_out_of_road & done_mask).float().sum().cpu().item())
             eval_success_out_of_road_count += float((success_out_of_road & done_mask).float().sum().cpu().item())
             eval_fall_count += float((fall_down & done_mask).float().sum().cpu().item())
             eval_timeout_count += float((time_out & done_mask).float().sum().cpu().item())
+            done_float_eval = done_mask.float()
+            eval_road_offset_ratio_done_sum += float((road_offset_ratio * done_float_eval).sum().cpu().item())
+            eval_road_offset_done_count += float(done_float_eval.sum().cpu().item())
+            eval_road_offset_gt_5pct_count += float(((road_offset_ratio >= 0.05) & done_mask).float().sum().cpu().item())
+            eval_road_offset_gt_10pct_count += float(((road_offset_ratio >= 0.10) & done_mask).float().sum().cpu().item())
+            eval_road_offset_gt_15pct_count += float(((road_offset_ratio >= 0.15) & done_mask).float().sum().cpu().item())
 
         if (step + 1) % max(1, int(args_cli.steps) // 5) == 0:
             print(f"[HiSAF][Eval] step {step + 1}/{args_cli.steps}")
@@ -375,6 +416,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
 
     done_count = eval_done_count
     success_count = eval_success_count
+    goal_reach_success_count = eval_goal_reach_success_count
     collision_count = eval_collision_count
     out_of_road_count = eval_out_of_road_count
     termination_out_of_road_count = eval_termination_out_of_road_count
@@ -383,6 +425,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     success_out_of_road_count = eval_success_out_of_road_count
 
     denom_done = max(done_count, 1.0)
+    road_offset_denom = max(eval_road_offset_done_count, 1.0)
     denom_rewards = max(reward_numel, 1)
 
     result = {
@@ -401,6 +444,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "truncated_count": truncated_sum,
         "done_count": done_count,
         "success_count": success_count,
+        "goal_reach_success_count": goal_reach_success_count,
         "collision_count": collision_count,
         "out_of_road_count": out_of_road_count,
         "termination_out_of_road_count": termination_out_of_road_count,
@@ -417,6 +461,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "fall_count": fall_count,
         "timeout_count": timeout_count,
         "success_rate_per_done": success_count / denom_done,
+        "goal_reach_success_rate_per_done": goal_reach_success_count / denom_done,
+        "road_offset_ratio_done_mean": eval_road_offset_ratio_done_sum / road_offset_denom,
+        "road_offset_gt_5pct_count": eval_road_offset_gt_5pct_count,
+        "road_offset_gt_5pct_rate_per_done": eval_road_offset_gt_5pct_count / denom_done,
+        "road_offset_gt_10pct_count": eval_road_offset_gt_10pct_count,
+        "road_offset_gt_10pct_rate_per_done": eval_road_offset_gt_10pct_count / denom_done,
+        "road_offset_gt_15pct_count": eval_road_offset_gt_15pct_count,
+        "road_offset_gt_15pct_rate_per_done": eval_road_offset_gt_15pct_count / denom_done,
         "collision_rate_per_done": collision_count / denom_done,
         "out_of_road_rate_per_done": out_of_road_count / denom_done,
         "termination_out_of_road_rate_per_done": termination_out_of_road_count / denom_done,

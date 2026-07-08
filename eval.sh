@@ -33,6 +33,20 @@ case "${SUCCESS_IGNORE_OUT_OF_ROAD,,}" in
     ;;
 esac
 
+MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION_HYDRA="false"
+case "${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION,,}" in
+  1|true|yes|on)
+    MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION_HYDRA="true"
+    ;;
+esac
+
+MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD_HYDRA="false"
+case "${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD,,}" in
+  1|true|yes|on)
+    MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD_HYDRA="true"
+    ;;
+esac
+
 export HISAF_USE_TRANSFORMER_MODEL=1
 export HISAF_MODEL_TYPE="${MODEL_TYPE}"
 export MODEL_TYPE="${MODEL_TYPE}"
@@ -88,8 +102,8 @@ echo "SUCCESS_MULTI_DYNAMIC_ROAD_TOLERANCE_M=${SUCCESS_MULTI_DYNAMIC_ROAD_TOLERA
 echo "SUCCESS_IGNORE_OUT_OF_ROAD=${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}"
 echo "HARD_ROAD_TOLERANCE_M=${HARD_ROAD_TOLERANCE_M}"
 echo "MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M=${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}"
-echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION=${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION}"
-echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD=${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD}"
+echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION=${MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION_HYDRA}"
+echo "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD=${MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD_HYDRA}"
 echo "CHECKPOINT=${CHECKPOINT}"
 echo "OUT_ROOT=${OUT_ROOT}"
 echo "============================================================"
@@ -125,8 +139,8 @@ for SCENARIO in "${SCENARIO_ARRAY[@]}"; do
     env.success_ignore_out_of_road="${SUCCESS_IGNORE_OUT_OF_ROAD_HYDRA}" \
     env.hard_road_tolerance_m="${HARD_ROAD_TOLERANCE_M}" \
     env.multi_dynamic_hard_road_tolerance_m="${MULTI_DYNAMIC_HARD_ROAD_TOLERANCE_M}" \
-    env.multi_dynamic_ignore_out_of_road_termination="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION}" \
-    env.multi_dynamic_ignore_out_of_road_reward="${HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD}" \
+    env.multi_dynamic_ignore_out_of_road_termination="${MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION_HYDRA}" \
+    env.multi_dynamic_ignore_out_of_road_reward="${MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD_HYDRA}" \
     2>&1 | tee "${LOG_OUT}"
 done
 
@@ -166,6 +180,15 @@ preferred_cols = [
     "done_count",
     "success_count",
     "success_rate_per_done",
+    "goal_reach_success_count",
+    "goal_reach_success_rate_per_done",
+    "road_offset_ratio_done_mean",
+    "road_offset_gt_5pct_count",
+    "road_offset_gt_5pct_rate_per_done",
+    "road_offset_gt_10pct_count",
+    "road_offset_gt_10pct_rate_per_done",
+    "road_offset_gt_15pct_count",
+    "road_offset_gt_15pct_rate_per_done",
     "collision_count",
     "collision_rate_per_done",
     "out_of_road_count",

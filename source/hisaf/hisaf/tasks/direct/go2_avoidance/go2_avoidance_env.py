@@ -2431,6 +2431,9 @@ class Go2AvoidanceEnv(DirectRLEnv):
         local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
         hard_road_half_width = self.cfg.road_width * 0.5
         raw_out_of_road = torch.abs(local_y) > hard_road_half_width
+        road_offset_abs_m = torch.abs(local_y)
+        road_offset_den = max(float(hard_road_half_width), 1.0e-6)
+        road_offset_ratio = road_offset_abs_m / road_offset_den
 
         hard_road_tolerance = torch.full_like(
             local_y,
@@ -2490,11 +2493,16 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if bool(getattr(self.cfg, "success_ignore_out_of_road", False)):
             success_out_of_road = torch.zeros_like(success_out_of_road, dtype=torch.bool)
 
+        goal_reach_success = reached_goal & (~collision) & (~fall_down)
+
         self._last_collision = collision
         self._last_out_of_road = raw_out_of_road
         self._last_raw_out_of_road = raw_out_of_road
         self._last_termination_out_of_road = termination_out_of_road
         self._last_success_out_of_road = success_out_of_road
+        self._last_goal_reach_success = goal_reach_success
+        self._last_road_offset_abs_m = road_offset_abs_m
+        self._last_road_offset_ratio = road_offset_ratio
         self._last_hard_road_tolerance_m = hard_road_tolerance
         self._last_success_road_tolerance_m = success_road_tolerance
         self._last_reached_goal = reached_goal
@@ -2533,6 +2541,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
         log["episode/termination_out_of_road_rate"] = (termination_out_of_road.float() * done_float).sum() / denom
         log["episode/success_out_of_road_rate"] = (success_out_of_road.float() * done_float).sum() / denom
         log["episode/success_rate"] = (success.float() * done_float).sum() / denom
+        log["episode/goal_reach_success_rate"] = (goal_reach_success.float() * done_float).sum() / denom
+        log["episode/road_offset_ratio_on_done"] = (road_offset_ratio * done_float).sum() / denom
+        log["episode/road_offset_gt_5pct_rate"] = ((road_offset_ratio >= 0.05).float() * done_float).sum() / denom
+        log["episode/road_offset_gt_10pct_rate"] = ((road_offset_ratio >= 0.10).float() * done_float).sum() / denom
+        log["episode/road_offset_gt_15pct_rate"] = ((road_offset_ratio >= 0.15).float() * done_float).sum() / denom
         log["episode/fall_rate"] = (fall_down.float() * done_float).sum() / denom
         log["episode/timeout_rate"] = (time_out.float() * done_float).sum() / denom
         log["episode/mean_goal_dist_on_done"] = (goal_dist * done_float).sum() / denom

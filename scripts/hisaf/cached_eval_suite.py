@@ -122,8 +122,6 @@ def run_one_eval(
         "multi_dynamic_hard_road_tolerance_m": args.multi_dynamic_hard_road_tolerance_m,
         "multi_dynamic_ignore_out_of_road_termination": args.multi_dynamic_ignore_out_of_road_termination,
         "multi_dynamic_ignore_out_of_road_reward": args.multi_dynamic_ignore_out_of_road_reward,
-        "multi_dynamic_ignore_out_of_road_termination": args.multi_dynamic_ignore_out_of_road_termination,
-        "multi_dynamic_ignore_out_of_road_reward": args.multi_dynamic_ignore_out_of_road_reward,
         "seed": seed,
     }
 
@@ -274,6 +272,11 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
     preferred = [
         "label", "round", "seed", "cache_status", "scenario", "reward_mean",
         "done_count", "success_count", "success_rate_per_done",
+        "goal_reach_success_count", "goal_reach_success_rate_per_done",
+        "road_offset_ratio_done_mean",
+        "road_offset_gt_5pct_count", "road_offset_gt_5pct_rate_per_done",
+        "road_offset_gt_10pct_count", "road_offset_gt_10pct_rate_per_done",
+        "road_offset_gt_15pct_count", "road_offset_gt_15pct_rate_per_done",
         "collision_count", "collision_rate_per_done",
         "out_of_road_count", "out_of_road_rate_per_done",
         "termination_out_of_road_count", "termination_out_of_road_rate_per_done",
@@ -300,6 +303,11 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
     summary_rows = []
     for (label, scenario), rows in sorted(by_label_scenario.items(), key=lambda kv: (int(float(kv[0][1])), kv[0][0])):
         success = [metric(r, "success_rate_per_done", "success_rate") for r in rows]
+        goal_reach_success = [metric(r, "goal_reach_success_rate_per_done") for r in rows]
+        road_offset_ratio = [metric(r, "road_offset_ratio_done_mean") for r in rows]
+        road_offset_gt5 = [metric(r, "road_offset_gt_5pct_rate_per_done") for r in rows]
+        road_offset_gt10 = [metric(r, "road_offset_gt_10pct_rate_per_done") for r in rows]
+        road_offset_gt15 = [metric(r, "road_offset_gt_15pct_rate_per_done") for r in rows]
         collision = [metric(r, "collision_rate_per_done", "collision_rate") for r in rows]
         outroad = [metric(r, "out_of_road_rate_per_done", "out_of_road_rate") for r in rows]
         termination_outroad = [
@@ -321,12 +329,27 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
             "rounds": len(rows),
             "success_rate_mean": mean(success),
             "success_rate_std": std(success),
+            "goal_reach_success_rate_mean": mean(goal_reach_success),
+            "goal_reach_success_rate_std": std(goal_reach_success),
+            "goal_reach_success_rate_per_done": mean(goal_reach_success),
+            "road_offset_ratio_done_mean": mean(road_offset_ratio),
+            "road_offset_ratio_done_std": std(road_offset_ratio),
+            "road_offset_gt_5pct_rate_mean": mean(road_offset_gt5),
+            "road_offset_gt_5pct_rate_std": std(road_offset_gt5),
+            "road_offset_gt_5pct_rate_per_done": mean(road_offset_gt5),
+            "road_offset_gt_10pct_rate_mean": mean(road_offset_gt10),
+            "road_offset_gt_10pct_rate_std": std(road_offset_gt10),
+            "road_offset_gt_10pct_rate_per_done": mean(road_offset_gt10),
+            "road_offset_gt_15pct_rate_mean": mean(road_offset_gt15),
+            "road_offset_gt_15pct_rate_std": std(road_offset_gt15),
+            "road_offset_gt_15pct_rate_per_done": mean(road_offset_gt15),
             "collision_rate_mean": mean(collision),
             "collision_rate_std": std(collision),
             "out_of_road_rate_mean": mean(outroad),
             "out_of_road_rate_std": std(outroad),
             "termination_out_of_road_rate_mean": mean(termination_outroad),
             "termination_out_of_road_rate_std": std(termination_outroad),
+            "termination_out_of_road_rate_per_done": mean(termination_outroad),
             "success_out_of_road_rate_mean": mean(success_outroad),
             "success_out_of_road_rate_std": std(success_outroad),
             "fall_rate_mean": mean(fall),
@@ -353,10 +376,23 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
             "label": label,
             "num_scenarios": len(rows),
             "mean_success_across_scenarios": mean([float(r["success_rate_mean"]) for r in rows]),
+            "mean_goal_reach_success_across_scenarios": mean([float(r.get("goal_reach_success_rate_mean", 0.0)) for r in rows]),
+            "goal_reach_success_rate_per_done": mean([float(r.get("goal_reach_success_rate_per_done", r.get("goal_reach_success_rate_mean", 0.0))) for r in rows]),
+            "mean_road_offset_ratio_done_across_scenarios": mean([float(r.get("road_offset_ratio_done_mean", 0.0)) for r in rows]),
+            "road_offset_ratio_done_mean": mean([float(r.get("road_offset_ratio_done_mean", 0.0)) for r in rows]),
+            "mean_road_offset_gt_5pct_across_scenarios": mean([float(r.get("road_offset_gt_5pct_rate_mean", 0.0)) for r in rows]),
+            "road_offset_gt_5pct_rate_per_done": mean([float(r.get("road_offset_gt_5pct_rate_per_done", r.get("road_offset_gt_5pct_rate_mean", 0.0))) for r in rows]),
+            "mean_road_offset_gt_10pct_across_scenarios": mean([float(r.get("road_offset_gt_10pct_rate_mean", 0.0)) for r in rows]),
+            "road_offset_gt_10pct_rate_per_done": mean([float(r.get("road_offset_gt_10pct_rate_per_done", r.get("road_offset_gt_10pct_rate_mean", 0.0))) for r in rows]),
+            "mean_road_offset_gt_15pct_across_scenarios": mean([float(r.get("road_offset_gt_15pct_rate_mean", 0.0)) for r in rows]),
+            "road_offset_gt_15pct_rate_per_done": mean([float(r.get("road_offset_gt_15pct_rate_per_done", r.get("road_offset_gt_15pct_rate_mean", 0.0))) for r in rows]),
             "mean_collision_across_scenarios": mean([float(r["collision_rate_mean"]) for r in rows]),
             "mean_out_of_road_across_scenarios": mean([float(r["out_of_road_rate_mean"]) for r in rows]),
             "mean_termination_out_of_road_across_scenarios": mean([
                 float(r.get("termination_out_of_road_rate_mean", 0.0)) for r in rows
+            ]),
+            "termination_out_of_road_rate_per_done": mean([
+                float(r.get("termination_out_of_road_rate_per_done", r.get("termination_out_of_road_rate_mean", 0.0))) for r in rows
             ]),
             "mean_success_out_of_road_across_scenarios": mean([
                 float(r.get("success_out_of_road_rate_mean", 0.0)) for r in rows
@@ -388,15 +424,19 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
     lines.append("")
     lines.append("## Aggregate comparison")
     lines.append("")
-    lines.append("| model | scenarios | mean_success | mean_collision | raw_out_of_road | termination_out_of_road | success_out_of_road | mean_fall | mean_reward |")
-    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    lines.append("| model | scenarios | mean_success | goal_reach_success | mean_collision | raw_out_of_road | termination_out_of_road | success_out_of_road | offset>5% | offset>10% | offset>15% | mean_fall | mean_reward |")
+    lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for label in labels:
         row = agg_by_label[label]
         lines.append(
             f"| {label} | {row['num_scenarios']} | {pct(row['mean_success_across_scenarios'])} | "
+            f"{pct(row.get('mean_goal_reach_success_across_scenarios', 0.0))} | "
             f"{pct(row['mean_collision_across_scenarios'])} | {pct(row['mean_out_of_road_across_scenarios'])} | "
             f"{pct(row.get('mean_termination_out_of_road_across_scenarios', 0.0))} | "
             f"{pct(row.get('mean_success_out_of_road_across_scenarios', 0.0))} | "
+            f"{pct(row.get('mean_road_offset_gt_5pct_across_scenarios', 0.0))} | "
+            f"{pct(row.get('mean_road_offset_gt_10pct_across_scenarios', 0.0))} | "
+            f"{pct(row.get('mean_road_offset_gt_15pct_across_scenarios', 0.0))} | "
             f"{pct(row['mean_fall_across_scenarios'])} | {float(row['mean_reward_across_scenarios']):.6f} |"
         )
 
@@ -518,6 +558,8 @@ def main() -> None:
         "success_ignore_out_of_road": args.success_ignore_out_of_road,
         "hard_road_tolerance_m": args.hard_road_tolerance_m,
         "multi_dynamic_hard_road_tolerance_m": args.multi_dynamic_hard_road_tolerance_m,
+        "multi_dynamic_ignore_out_of_road_termination": args.multi_dynamic_ignore_out_of_road_termination,
+        "multi_dynamic_ignore_out_of_road_reward": args.multi_dynamic_ignore_out_of_road_reward,
         "seed_base": args.seed_base,
         "registry": args.registry,
         "record_root": args.record_root,
