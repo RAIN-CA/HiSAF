@@ -33,6 +33,7 @@ parser.add_argument("--num_envs", type=int, default=512, help="Number of paralle
 parser.add_argument("--task", type=str, default="Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0", help="Task name.")
 parser.add_argument("--checkpoint", type=str, required=True, help="Path to model checkpoint.")
 parser.add_argument("--steps", type=int, default=100, help="Number of env steps to evaluate.")
+parser.add_argument("--action_hold", type=int, default=1, help="Repeat the last policy action for N env steps during evaluation. 1 disables action hold.")
 parser.add_argument("--seed", type=int, default=None, help="Environment seed.")
 parser.add_argument("--output_json", type=str, required=True, help="Where to write evaluation JSON.")
 parser.add_argument(
@@ -266,6 +267,15 @@ def _raw_float_attr_flat(obj: Any, name: str, reference: torch.Tensor, default: 
     return padded
 
 
+def _clone_actions_for_hold(actions: Any) -> Any:
+    """Clone cached policy actions before reusing them for action-hold eval."""
+    if isinstance(actions, dict):
+        return {k: _clone_actions_for_hold(v) for k, v in actions.items()}
+    if torch.is_tensor(actions):
+        return actions.detach().clone()
+    return actions
+
+
 def _safe_float_attr(obj: Any, name: str, default: float = 0.0) -> float:
     val = getattr(obj, name, default)
     if torch.is_tensor(val):
@@ -322,6 +332,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
 
     obs, _ = env.reset()
 
+    action_hold = max(1, int(args_cli.action_hold))
+    cached_actions: Any | None = None
+    policy_query_count = 0
+
     reward_sum = 0.0
     reward_numel = 0
     terminated_sum = 0.0
@@ -348,11 +362,16 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
 
     for step in range(int(args_cli.steps)):
         with torch.inference_mode():
-            outputs = runner.agent.act(obs, timestep=0, timesteps=0)
-            if hasattr(env, "possible_agents"):
-                actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
+            if cached_actions is None or (step % action_hold) == 0:
+                outputs = runner.agent.act(obs, timestep=0, timesteps=0)
+                if hasattr(env, "possible_agents"):
+                    actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
+                else:
+                    actions = outputs[-1].get("mean_actions", outputs[0])
+                cached_actions = _clone_actions_for_hold(actions)
+                policy_query_count += 1
             else:
-                actions = outputs[-1].get("mean_actions", outputs[0])
+                actions = _clone_actions_for_hold(cached_actions)
 
             obs, rewards, terminated, truncated, infos = env.step(actions)
 
@@ -435,6 +454,8 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "scenario": _read_force_scenario_from_hydra_args(),
         "num_envs": int(args_cli.num_envs),
         "steps": int(args_cli.steps),
+        "action_hold": action_hold,
+        "policy_query_count": policy_query_count,
         "seed": args_cli.seed,
         "elapsed_s": elapsed_s,
         "reward_sum": reward_sum,

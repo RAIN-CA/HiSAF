@@ -115,6 +115,7 @@ def run_one_eval(
         "scenarios": args.scenarios,
         "num_envs": args.num_envs,
         "eval_steps": args.steps,
+        "action_hold": args.action_hold,
         "success_road_tolerance_m": args.success_road_tolerance_m,
         "success_multi_dynamic_road_tolerance_m": args.success_multi_dynamic_road_tolerance_m,
         "success_ignore_out_of_road": args.success_ignore_out_of_road,
@@ -163,6 +164,7 @@ def run_one_eval(
             "CHECKPOINT": str(ckpt),
             "NUM_ENVS": str(args.num_envs),
             "EVAL_STEPS": str(args.steps),
+            "ACTION_HOLD": str(args.action_hold),
             "SCENARIOS": args.scenarios,
             "SEED": str(seed),
             "OUT_ROOT": str(eval_dir),
@@ -270,7 +272,7 @@ def aggregate_suite(suite_root: Path, baseline_label: str) -> None:
         raise SystemExit("[ERROR] no eval records found")
 
     preferred = [
-        "label", "round", "seed", "cache_status", "scenario", "reward_mean",
+        "label", "round", "seed", "cache_status", "action_hold", "scenario", "reward_mean",
         "done_count", "success_count", "success_rate_per_done",
         "goal_reach_success_count", "goal_reach_success_rate_per_done",
         "road_offset_ratio_done_mean",
@@ -515,6 +517,7 @@ def main() -> None:
     parser.add_argument("--scenarios", default="1,2,3,4,5,6,7,8,9,10")
     parser.add_argument("--num-envs", type=int, default=2048)
     parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--action-hold", type=int, default=1)
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--seed-base", type=int, default=42)
     parser.add_argument("--success-road-tolerance-m", default="0.0")
@@ -552,6 +555,7 @@ def main() -> None:
         "scenarios": args.scenarios,
         "num_envs": args.num_envs,
         "steps": args.steps,
+        "action_hold": args.action_hold,
         "rounds": args.rounds,
         "success_road_tolerance_m": args.success_road_tolerance_m,
         "success_multi_dynamic_road_tolerance_m": args.success_multi_dynamic_road_tolerance_m,

@@ -16,6 +16,7 @@ TASK="${TASK:-Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0}"
 MODEL_TYPE="${MODEL_TYPE:-temporal_predictive_lstm_vel_token}"
 NUM_ENVS="${NUM_ENVS:-512}"
 EVAL_STEPS="${EVAL_STEPS:-100}"
+ACTION_HOLD="${ACTION_HOLD:-1}"
 SCENARIOS="${SCENARIOS:-1,2,3,4,5,6,7,8}"
 SEED="${SEED:-42}"
 SUCCESS_ROAD_TOLERANCE_M="${SUCCESS_ROAD_TOLERANCE_M:-0.0}"
@@ -95,6 +96,7 @@ echo "TASK=${TASK}"
 echo "MODEL_TYPE=${MODEL_TYPE}"
 echo "NUM_ENVS=${NUM_ENVS}"
 echo "EVAL_STEPS=${EVAL_STEPS}"
+echo "ACTION_HOLD=${ACTION_HOLD}"
 echo "SCENARIOS=${SCENARIOS}"
 echo "SEED=${SEED}"
 echo "SUCCESS_ROAD_TOLERANCE_M=${SUCCESS_ROAD_TOLERANCE_M}"
@@ -130,6 +132,7 @@ for SCENARIO in "${SCENARIO_ARRAY[@]}"; do
     --num_envs "${NUM_ENVS}" \
     --checkpoint "${CHECKPOINT}" \
     --steps "${EVAL_STEPS}" \
+    --action_hold "${ACTION_HOLD}" \
     --seed "${SEED}" \
     --output_json "${JSON_OUT}" \
     --headless \
@@ -176,6 +179,8 @@ preferred_cols = [
     "model_type",
     "num_envs",
     "steps",
+    "action_hold",
+    "policy_query_count",
     "reward_mean",
     "done_count",
     "success_count",
@@ -250,6 +255,7 @@ with md_path.open("w") as f:
     f.write(f"- Checkpoint: `{rows[0].get('checkpoint', '')}`\n")
     f.write(f"- Num envs: `{rows[0].get('num_envs', '')}`\n")
     f.write(f"- Steps per scenario: `{rows[0].get('steps', '')}`\n")
+    f.write(f"- Action hold: `{rows[0].get('action_hold', '1')}`\n")
     f.write(f"- Scenarios: `{', '.join(str(r.get('scenario')) for r in rows)}`\n\n")
 
     f.write("## Aggregate\n\n")

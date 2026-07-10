@@ -46,6 +46,7 @@ python scripts/hisaf/cached_eval_suite.py \
   --scenarios "${SCENARIOS:-1,2,3,4,5,6,7,8,9,10}" \
   --num-envs "${NUM_ENVS}" \
   --steps "${EVAL_STEPS}" \
+  --action-hold "${ACTION_HOLD:-1}" \
   --rounds "${ROUNDS}" \
   --seed-base "${SEED_BASE:-42}" \
   --success-road-tolerance-m "${SUCCESS_ROAD_TOLERANCE_M:-0.0}" \
