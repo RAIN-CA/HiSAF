@@ -41,6 +41,11 @@ _register(
 )
 
 _register(
+    "Isaac-HiSAF-Go2-Avoidance-DynamicTransfer-VelHist-Direct-v0",
+    "hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceDynamicTransferVelHistoryEnvCfg",
+)
+
+_register(
     "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
     "hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceMultiDynamicVelHistoryEnvCfg",
 )

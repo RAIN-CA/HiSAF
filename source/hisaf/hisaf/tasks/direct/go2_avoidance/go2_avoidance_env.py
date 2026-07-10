@@ -41,6 +41,10 @@ SCENARIO_CLEAR_STRAIGHT_STRICT = 7
 SCENARIO_DYNAMIC_ALGO_RISK = 8
 SCENARIO_MULTI_DYNAMIC_CROSSING_2 = 9
 SCENARIO_MULTI_DYNAMIC_CROSSING_3 = 10
+SCENARIO_DYNAMIC_TRANSFER_FAST = 11
+SCENARIO_DYNAMIC_TRANSFER_EARLY = 12
+SCENARIO_DYNAMIC_TRANSFER_LATE = 13
+SCENARIO_DYNAMIC_TRANSFER_DIAGONAL = 14
 
 
 @configclass
@@ -223,6 +227,14 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     dynamic_obstacle_mirror_pairs = True
     # Current stage: each dynamic obstacle crosses once per episode only.
     dynamic_obstacle_single_pass = True
+
+    # DynamicTransfer evaluation scenarios.
+    # Observation/action space is unchanged for zero-shot evaluation.
+    dynamic_transfer_fast_min_speed = 1.35
+    dynamic_transfer_fast_max_speed = 1.80
+    dynamic_transfer_early_x = 2.8
+    dynamic_transfer_late_x = 5.8
+    dynamic_transfer_diagonal_x_speed_ratio = 0.35
 
     # Stage-training default:
     #   Baseline scenario 0 is intentionally excluded from mixed training because
@@ -650,6 +662,32 @@ class Go2AvoidanceVelHistoryEnvCfg(Go2AvoidanceEnvCfg):
 
     observation_space = 3110
     radar_bev_velocity_history_enabled = True
+
+
+@configclass
+class Go2AvoidanceDynamicTransferVelHistoryEnvCfg(Go2AvoidanceVelHistoryEnvCfg):
+    """HiSAF DynamicTransfer evaluation task.
+
+    This task keeps the VelHistory observation/action interface unchanged.
+    It is intended for zero-shot transfer evaluation of the final model.
+
+    Scenarios:
+        11 : fast crossing obstacle
+        12 : early crossing obstacle
+        13 : late crossing obstacle
+        14 : diagonal crossing obstacle
+    """
+
+    observation_space = 3110
+    radar_bev_velocity_history_enabled = True
+
+    force_scenario = -1
+    enabled_scenarios = (
+        SCENARIO_DYNAMIC_TRANSFER_FAST,
+        SCENARIO_DYNAMIC_TRANSFER_EARLY,
+        SCENARIO_DYNAMIC_TRANSFER_LATE,
+        SCENARIO_DYNAMIC_TRANSFER_DIAGONAL,
+    )
 
 
 @configclass
@@ -1835,6 +1873,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_LEFT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_RIGHT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_ALGO_RISK)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_FAST)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_EARLY)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_LATE)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL)
         )
         dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
         near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
@@ -3032,6 +3074,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if n == 0:
             return
 
+        scenario_local = self.scenario_ids[env_ids]
+
         x_min = float(self.cfg.dynamic_obstacle_x_min)
         x_max = max(x_min + 0.1, float(self.cfg.goal_x) - float(self.cfg.dynamic_obstacle_x_max_margin))
 
@@ -3106,6 +3150,24 @@ class Go2AvoidanceEnv(DirectRLEnv):
                 float(self.cfg.dynamic_obstacle_max_speed) - float(self.cfg.dynamic_obstacle_min_speed)
             )
 
+        # DynamicTransfer scenario-specific distribution shifts.
+        fast_mask = scenario_local == SCENARIO_DYNAMIC_TRANSFER_FAST
+        early_mask = scenario_local == SCENARIO_DYNAMIC_TRANSFER_EARLY
+        late_mask = scenario_local == SCENARIO_DYNAMIC_TRANSFER_LATE
+
+        if torch.any(fast_mask):
+            fast_min = float(self.cfg.dynamic_transfer_fast_min_speed)
+            fast_max = max(fast_min, float(self.cfg.dynamic_transfer_fast_max_speed))
+            speed[fast_mask] = fast_min + torch.rand(
+                int(fast_mask.sum().item()), device=self.device
+            ) * (fast_max - fast_min)
+
+        if torch.any(early_mask):
+            x[early_mask] = float(self.cfg.dynamic_transfer_early_x)
+
+        if torch.any(late_mask):
+            x[late_mask] = float(self.cfg.dynamic_transfer_late_x)
+
         self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
         self.obstacle_pos_w[env_ids, 0] += x
         self.obstacle_pos_w[env_ids, 1] += y
@@ -3113,6 +3175,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.obstacle_vel_w[env_ids] = 0.0
         self.obstacle_vel_w[env_ids, 1] = -side * speed
+
+        diag_mask = scenario_local == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL
+        if torch.any(diag_mask):
+            diag_ratio = float(self.cfg.dynamic_transfer_diagonal_x_speed_ratio)
+            self.obstacle_vel_w[env_ids[diag_mask], 0] = -side[diag_mask] * speed[diag_mask] * diag_ratio
 
         self.obstacle_active[env_ids] = True
         self._apply_debug_force_obstacle_local_xy(env_ids)
@@ -3127,6 +3194,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_LEFT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_RIGHT)
             | (self.scenario_ids == SCENARIO_DYNAMIC_ALGO_RISK)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_FAST)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_EARLY)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_LATE)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL)
         )
 
         active_dynamic = is_dynamic & self.obstacle_active
