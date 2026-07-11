@@ -1,0 +1,2 @@
+label,checkpoint,train_config,model_type,description
+final8000,logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt,configs/experiments/final_veltoken.yaml,temporal_predictive_lstm_vel_token,Full HiSAF velocity-token model trained on scenarios 1-8.
