@@ -293,6 +293,77 @@ def _read_force_scenario_from_hydra_args() -> str:
     return os.environ.get("HISAF_EVAL_SCENARIO", "<unset>")
 
 
+
+def _apply_hisaf_temporal_env_overrides(env_cfg):
+    """Synchronize temporal observation hyperparameters from env vars.
+
+    This keeps the task observation interface consistent with the model config:
+        model.history_len
+        task.radar_bev_history_len
+        env_cfg.observation_space
+
+    For VelHistory tasks:
+        obs = history_len * 16 * 16 + history_len * 3 + 2
+
+    For non-VelHistory tasks:
+        obs = history_len * 16 * 16 + 2
+    """
+    import os
+
+    def _env_int(*names):
+        for name in names:
+            value = os.environ.get(name, "").strip()
+            if value:
+                return int(value)
+        return None
+
+    history_len = _env_int("HISAF_RADAR_BEV_HISTORY_LEN", "HISAF_MODEL_HISTORY_LEN")
+    if history_len is None:
+        return
+
+    if history_len <= 0:
+        raise ValueError(f"history_len must be positive, got {history_len}")
+
+    if hasattr(env_cfg, "radar_bev_history_len"):
+        env_cfg.radar_bev_history_len = history_len
+    else:
+        print("[HiSAF][WARN] env_cfg has no radar_bev_history_len")
+
+    grid_size = int(getattr(env_cfg, "radar_bev_grid_size", 16))
+    goal_dim = 2
+    bev_dim = history_len * grid_size * grid_size
+
+    velocity_enabled = bool(getattr(env_cfg, "radar_bev_velocity_history_enabled", False))
+    if os.environ.get("HISAF_VELOCITY_HISTORY_ENABLE", "0").strip() == "1":
+        velocity_enabled = True
+        if hasattr(env_cfg, "radar_bev_velocity_history_enabled"):
+            env_cfg.radar_bev_velocity_history_enabled = True
+
+    velocity_dim = _env_int("HISAF_MODEL_VELOCITY_DIM")
+    if velocity_dim is None:
+        velocity_dim = int(getattr(env_cfg, "radar_bev_velocity_history_dim", 3))
+
+    obs_dim = bev_dim + goal_dim
+    if velocity_enabled:
+        obs_dim += history_len * velocity_dim
+
+    if hasattr(env_cfg, "observation_space"):
+        env_cfg.observation_space = obs_dim
+    else:
+        print("[HiSAF][WARN] env_cfg has no observation_space")
+
+    os.environ.setdefault("HISAF_MODEL_HISTORY_LEN", str(history_len))
+    os.environ["HISAF_RADAR_BEV_HISTORY_LEN"] = str(history_len)
+
+    print(
+        "[HiSAF] temporal env override:",
+        f"history_len={history_len}",
+        f"grid_size={grid_size}",
+        f"velocity_enabled={velocity_enabled}",
+        f"velocity_dim={velocity_dim}",
+        f"observation_space={obs_dim}",
+    )
+
 @hydra_task_config(args_cli.task, agent_cfg_entry_point)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, experiment_cfg: dict):
     checkpoint = Path(args_cli.checkpoint).expanduser().resolve()
@@ -307,6 +378,8 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
 
     env_cfg.scene.num_envs = args_cli.num_envs if args_cli.num_envs is not None else env_cfg.scene.num_envs
     env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
+
+    _apply_hisaf_temporal_env_overrides(env_cfg)
 
     log_dir = checkpoint.parent.parent
     env_cfg.log_dir = str(log_dir)
