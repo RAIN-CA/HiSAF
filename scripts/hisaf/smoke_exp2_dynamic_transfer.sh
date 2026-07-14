@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 NUM_ENVS="${NUM_ENVS:-64}"
 EVAL_STEPS="${EVAL_STEPS:-300}"

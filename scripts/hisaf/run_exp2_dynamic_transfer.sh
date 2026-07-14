@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 EXP2_MODE="${EXP2_MODE:-high}"
 EXP2_STAMP="$(date +%Y%m%d_%H%M%S)"

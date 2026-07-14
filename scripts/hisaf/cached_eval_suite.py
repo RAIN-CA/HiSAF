@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-ROOT = Path("/home/dion/workplace/HiSAF/hisaf")
+ROOT = Path("/root/autodl-tmp/workspace/HiSAF")
 
 
 def sha1_text(text: str) -> str:

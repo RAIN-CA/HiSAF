@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 EXP4_MODE="${EXP4_MODE:-high}"
 EXP4_GROUPS="${EXP4_GROUPS:-dynamic_transfer}"

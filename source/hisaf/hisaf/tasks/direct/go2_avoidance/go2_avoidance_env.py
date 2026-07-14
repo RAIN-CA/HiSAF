@@ -257,7 +257,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
 
     # Low-level locomotion
     locomotion_mode = "rsl_rl_checkpoint"
-    locomotion_policy_path = "/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt"
+    locomotion_policy_path = "/root/autodl-tmp/workspace/HiSAF/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt"
     locomotion_action_scale = 0.25
 
     # Reset randomization. Keep off by default for deterministic debugging.

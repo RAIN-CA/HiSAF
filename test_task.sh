@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 CONFIG="${CONFIG:-configs/experiments/eval_multi_dynamic_final.yaml}"
 if [ -f "$CONFIG" ]; then
@@ -109,7 +109,7 @@ echo "CHECKPOINT=$CHECKPOINT"
 echo "LOG=$LOG"
 echo "============================================================"
 
-exec /isaac-sim/workplace/IsaacLab/isaaclab.sh -p scripts/skrl/play.py \
+exec /root/autodl-tmp/workspace/IsaacLab/isaaclab.sh -p scripts/skrl/play.py \
   --task "$TASK" \
   --num_envs "$NUM_ENVS" \
   --checkpoint "$CHECKPOINT" \

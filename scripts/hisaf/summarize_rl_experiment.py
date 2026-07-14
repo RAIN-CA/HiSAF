@@ -181,7 +181,7 @@ def write_metric_summary(metrics: dict, out_file: Path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--project_root", default="/home/dion/workplace/HiSAF/hisaf")
+    parser.add_argument("--project_root", default="/root/autodl-tmp/workspace/HiSAF")
     parser.add_argument("--run_dir", required=True)
     parser.add_argument("--out_dir", required=True)
     parser.add_argument("--suffix", required=True)

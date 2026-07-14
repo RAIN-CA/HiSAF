@@ -5,8 +5,8 @@ export HISAF_METRICS_ENABLE="${HISAF_METRICS_ENABLE:-1}"
 export HISAF_METRICS_CSV="${HISAF_METRICS_CSV:-1}"
 export HISAF_METRICS_INTERVAL_STEPS="${HISAF_METRICS_INTERVAL_STEPS:-200}"
 
-HISAF_ROOT="/home/dion/workplace/HiSAF/hisaf"
-ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
+HISAF_ROOT="/root/autodl-tmp/workspace/HiSAF"
+ISAACLAB_ROOT="/root/autodl-tmp/workspace/IsaacLab"
 
 cd "${HISAF_ROOT}"
 mkdir -p tmp/stage_training_logs
@@ -93,6 +93,7 @@ run_stage_a() {
     --num_envs "${NUM_ENVS}" \
     --max_iterations "${STAGE_A_ITERS}" \
     --headless \
+    --kit_args="--/rtx/verifyDriverVersion/enabled=false" \
     2>&1 | tee "${STAGE_A_LOG}"
 }
 
@@ -139,6 +140,7 @@ run_stage_b() {
     --max_iterations "${STAGE_B_ITERS}" \
     --checkpoint "${stage_a_ckpt}" \
     --headless \
+    --kit_args="--/rtx/verifyDriverVersion/enabled=false" \
     2>&1 | tee "${STAGE_B_LOG}"
 }
 

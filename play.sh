@@ -5,7 +5,7 @@ export HISAF_METRICS_ENABLE="${HISAF_METRICS_ENABLE:-0}"
 export HISAF_METRICS_CSV="${HISAF_METRICS_CSV:-0}"
 export HISAF_METRICS_INTERVAL_STEPS="${HISAF_METRICS_INTERVAL_STEPS:-200}"
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 if [ -n "${EXPERIMENT_CONFIG:-}" ]; then
   eval "$(python scripts/hisaf/export_experiment_config.py "$EXPERIMENT_CONFIG" play)"
@@ -215,7 +215,7 @@ echo "HISAF_SAFE_EVAL_COMMAND=$HISAF_SAFE_EVAL_COMMAND"
 echo "LOG=$LOG"
 echo "============================================================"
 
-exec /isaac-sim/workplace/IsaacLab/isaaclab.sh -p scripts/skrl/play.py \
+exec /root/autodl-tmp/workspace/IsaacLab/isaaclab.sh -p scripts/skrl/play.py \
   --task "$TASK" \
   --num_envs "$NUM_ENVS" \
   --checkpoint "$CHECKPOINT" \

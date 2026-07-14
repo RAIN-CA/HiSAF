@@ -6,7 +6,7 @@ import csv
 from pathlib import Path
 
 
-ROOT = Path("/home/dion/workplace/HiSAF/hisaf")
+ROOT = Path("/root/autodl-tmp/workspace/HiSAF")
 
 
 def read_config(path: Path) -> dict[str, str]:

@@ -1,0 +1,17 @@
+sweep:
+  name: hparam_temporal_h1
+  base_config: configs/experiments/hparam_temporal_base.yaml
+
+grid:
+  history_len: [6, 12, 18]
+  future_steps: [3, 5, 8]
+
+fixed:
+  d_model: 128
+  nhead: 4
+  goal_embed_dim: 64
+  head_hidden_dim: 192
+  num_envs: 2048
+  max_iterations: 8000
+  reward_profile: basic_abs
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8]

@@ -12,7 +12,7 @@ except Exception:
     yaml = None
 
 
-ROOT = Path("/home/dion/workplace/HiSAF/hisaf")
+ROOT = Path("/root/autodl-tmp/workspace/HiSAF")
 
 REGISTRY = ROOT / "configs/eval/exp4_model_registry.csv"
 REGISTRY_COMPAT = ROOT / "configs/eval/exp4_model_registry_compat.csv"

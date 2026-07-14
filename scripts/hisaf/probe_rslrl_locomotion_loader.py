@@ -9,7 +9,7 @@ import torch
 
 
 CKPT = Path(
-    "/home/dion/workplace/HiSAF/hisaf/"
+    "/root/autodl-tmp/workspace/HiSAF/"
     "third_party/go2_locomotion/"
     "hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/"
     "checkpoints/best.pt"

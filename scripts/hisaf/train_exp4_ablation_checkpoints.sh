@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+cd /root/autodl-tmp/workspace/HiSAF
 
 ABLATION_CONFIGS="${ABLATION_CONFIGS:-configs/experiments/ablation_configurable_full.yaml,configs/experiments/ablation_no_velocity_token.yaml,configs/experiments/ablation_no_future_rollout.yaml}"
 SKIP_EXISTING="${SKIP_EXISTING:-1}"

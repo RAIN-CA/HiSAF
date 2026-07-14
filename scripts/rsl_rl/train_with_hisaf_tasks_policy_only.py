@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 
-ISAACLAB_RSL_DIR = Path("/isaac-sim/workplace/IsaacLab/scripts/reinforcement_learning/rsl_rl")
+ISAACLAB_RSL_DIR = Path("/root/autodl-tmp/workspace/IsaacLab/scripts/reinforcement_learning/rsl_rl")
 ISAACLAB_RSL_TRAIN = ISAACLAB_RSL_DIR / "train.py"
 
 if not ISAACLAB_RSL_TRAIN.exists():

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HISAF_ROOT="/home/dion/workplace/HiSAF/hisaf"
-ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
+HISAF_ROOT="/root/autodl-tmp/workspace/HiSAF"
+ISAACLAB_ROOT="/root/autodl-tmp/workspace/IsaacLab"
 
 cd "${HISAF_ROOT}"
 
