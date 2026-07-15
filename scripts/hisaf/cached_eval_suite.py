@@ -96,6 +96,7 @@ def run_one_eval(
 ) -> dict[str, str]:
     ckpt = ROOT / model["checkpoint"]
     train_config = ROOT / model["train_config"]
+    row_model_type = (model.get("model_type", "") or "").strip()
 
     if not ckpt.exists():
         raise SystemExit(f"[ERROR] checkpoint not found for {label}: {ckpt}")
@@ -111,7 +112,7 @@ def run_one_eval(
         "train_config_abs": str(train_config.resolve()),
         "train_config_sha1": sha1_file(train_config),
         "task": args.task,
-        "model_type": args.model_type,
+        "model_type": row_model_type or args.model_type,
         "scenarios": args.scenarios,
         "num_envs": args.num_envs,
         "eval_steps": args.steps,
@@ -157,11 +158,39 @@ def run_one_eval(
         }, indent=2, ensure_ascii=False) + "\n")
 
         env = os.environ.copy()
+
+        # Evaluation must use each checkpoint's own config.
+        # Clear inherited HiSAF/model variables first because export_experiment_config.py
+        # emits ${VAR:-value}; stale parent values would otherwise override the YAML.
+        for key in (
+            "MODEL_TYPE",
+            "HISAF_MODEL_TYPE",
+            "HISAF_EXPERIMENT_CONFIG",
+            "HISAF_MODEL_HISTORY_LEN",
+            "HISAF_RADAR_BEV_HISTORY_LEN",
+            "HISAF_MODEL_FUTURE_STEPS",
+            "HISAF_MODEL_D_MODEL",
+            "HISAF_MODEL_NHEAD",
+            "HISAF_MODEL_GOAL_EMBED_DIM",
+            "HISAF_MODEL_HEAD_HIDDEN_DIM",
+            "HISAF_MODEL_VELOCITY_DIM",
+            "HISAF_MODEL_VELOCITY_FUSION",
+            "HISAF_MODEL_USE_VELOCITY_TOKEN",
+            "HISAF_MODEL_USE_TIME_EMBEDDING",
+            "HISAF_MODEL_USE_FUTURE_ROLLOUT",
+            "HISAF_MODEL_USE_TRANSFORMER_DECODER",
+            "HISAF_MODEL_USE_GOAL_CROSS_ATTN_DECODER",
+            "CHECKPOINT",
+            "HISAF_CHECKPOINT",
+        ):
+            env.pop(key, None)
+
         env.update({
             "TASK": args.task,
-            "MODEL_TYPE": args.model_type,
-            "HISAF_MODEL_TYPE": args.model_type,
+            "EXPERIMENT_CONFIG": str(train_config),
+            "HISAF_EXPERIMENT_CONFIG": str(train_config),
             "CHECKPOINT": str(ckpt),
+            "HISAF_CHECKPOINT": str(ckpt),
             "NUM_ENVS": str(args.num_envs),
             "EVAL_STEPS": str(args.steps),
             "ACTION_HOLD": str(args.action_hold),
@@ -177,6 +206,13 @@ def run_one_eval(
             "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_TERMINATION": str(args.multi_dynamic_ignore_out_of_road_termination),
             "HISAF_MULTI_DYNAMIC_IGNORE_OUT_OF_ROAD_REWARD": str(args.multi_dynamic_ignore_out_of_road_reward),
         })
+
+        if row_model_type:
+            env["MODEL_TYPE"] = row_model_type
+            env["HISAF_MODEL_TYPE"] = row_model_type
+        else:
+            env["MODEL_TYPE"] = args.model_type
+            env["HISAF_MODEL_TYPE"] = args.model_type
 
         with log_path.open("w") as log_f:
             proc = subprocess.run(

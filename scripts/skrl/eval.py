@@ -276,6 +276,18 @@ def _clone_actions_for_hold(actions: Any) -> Any:
     return actions
 
 
+def _flatten_action_tensors_for_debug(actions: Any) -> list[torch.Tensor]:
+    """Collect action tensors from tensor/dict action structures."""
+    if torch.is_tensor(actions):
+        return [actions.detach()]
+    if isinstance(actions, dict):
+        out = []
+        for v in actions.values():
+            out.extend(_flatten_action_tensors_for_debug(v))
+        return out
+    return []
+
+
 def _safe_float_attr(obj: Any, name: str, default: float = 0.0) -> float:
     val = getattr(obj, name, default)
     if torch.is_tensor(val):
@@ -408,6 +420,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     action_hold = max(1, int(args_cli.action_hold))
     cached_actions: Any | None = None
     policy_query_count = 0
+    policy_action_abs_sum = 0.0
+    policy_action_sq_sum = 0.0
+    policy_action_numel = 0
+    policy_action_max_abs = 0.0
 
     reward_sum = 0.0
     reward_numel = 0
@@ -445,6 +461,14 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                 policy_query_count += 1
             else:
                 actions = _clone_actions_for_hold(cached_actions)
+
+            for a in _flatten_action_tensors_for_debug(actions):
+                if a.numel() > 0:
+                    af = a.float()
+                    policy_action_abs_sum += float(af.abs().sum().cpu().item())
+                    policy_action_sq_sum += float((af * af).sum().cpu().item())
+                    policy_action_numel += int(af.numel())
+                    policy_action_max_abs = max(policy_action_max_abs, float(af.abs().max().cpu().item()))
 
             obs, rewards, terminated, truncated, infos = env.step(actions)
 
