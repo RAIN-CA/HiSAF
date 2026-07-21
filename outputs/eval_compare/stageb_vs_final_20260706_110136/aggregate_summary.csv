@@ -1,0 +1,3 @@
+label,num_scenarios,mean_success_across_scenarios,mean_collision_across_scenarios,mean_reward_across_scenarios
+final8000,10,0.0,0.0,3.7267057076521217
+stageB8000,10,0.0,0.0,0.8632831845991312

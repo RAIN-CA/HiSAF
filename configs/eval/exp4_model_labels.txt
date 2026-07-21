@@ -1,1 +1,1 @@
-final8000
+final8000,ablation_configurable_full,ablation_no_velocity_token,ablation_no_future_rollout,ablation_no_goal_cross_attn_decoder,ablation_no_velocity_token_no_future_rollout

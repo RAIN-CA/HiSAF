@@ -1,0 +1,23 @@
+{
+  "status": "complete",
+  "payload": {
+    "label": "stageB_flexible_x4",
+    "checkpoint_abs": "/isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-07-07_01-09-22_ppo_torch_stageB_mixed_1to8_plus9x4_flexible_anchor_from_final_8000/checkpoints/best_agent.pt",
+    "checkpoint_size": 12878474,
+    "checkpoint_mtime_ns": 1783380619184706849,
+    "train_config_abs": "/isaac-sim/workplace/HiSAF/hisaf/configs/experiments/stage_b_mixed_1to8_plus9x4_flexible_anchor_from_final.yaml",
+    "train_config_sha1": "1c26d5a804468529d5a6b50b4d0cf4812efe9f29",
+    "task": "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
+    "model_type": "temporal_predictive_lstm_vel_token",
+    "scenarios": "9,10",
+    "num_envs": 2048,
+    "eval_steps": 1000,
+    "seed": 44
+  },
+  "description": "Mixed flexible anchor Stage B scenario 9 x4",
+  "eval_summary_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_flexible_x4/6f369bde5c1292fa/eval_summary.csv",
+  "eval_report_md": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_flexible_x4/6f369bde5c1292fa/eval_report.md",
+  "log_path": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_flexible_x4/6f369bde5c1292fa/eval.log",
+  "generated_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_flexible_x4/6f369bde5c1292fa/eval/eval_summary.csv",
+  "generated_report": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_flexible_x4/6f369bde5c1292fa/eval/eval_report.md"
+}

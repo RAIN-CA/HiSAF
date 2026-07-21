@@ -1,0 +1,23 @@
+{
+  "status": "complete",
+  "payload": {
+    "label": "final8000",
+    "checkpoint_abs": "/isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt",
+    "checkpoint_size": 12877578,
+    "checkpoint_mtime_ns": 1783043162523523620,
+    "train_config_abs": "/isaac-sim/workplace/HiSAF/hisaf/configs/experiments/final_veltoken.yaml",
+    "train_config_sha1": "fb167cb26190d9774b648bfada13fe1a10883d41",
+    "task": "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
+    "model_type": "temporal_predictive_lstm_vel_token",
+    "scenarios": "9,10",
+    "num_envs": 2048,
+    "eval_steps": 1000,
+    "seed": 43
+  },
+  "description": "Final velocity-token 8000iter baseline",
+  "eval_summary_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/final8000/949c83a2a37f634a/eval_summary.csv",
+  "eval_report_md": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/final8000/949c83a2a37f634a/eval_report.md",
+  "log_path": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/final8000/949c83a2a37f634a/eval.log",
+  "generated_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/final8000/949c83a2a37f634a/eval/eval_summary.csv",
+  "generated_report": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/final8000/949c83a2a37f634a/eval/eval_report.md"
+}

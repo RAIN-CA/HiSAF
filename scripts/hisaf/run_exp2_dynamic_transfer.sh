@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"/../../scripts/hisaf/_hisaf_bootstrap.sh
 
 EXP2_MODE="${EXP2_MODE:-high}"
 EXP2_STAMP="$(date +%Y%m%d_%H%M%S)"

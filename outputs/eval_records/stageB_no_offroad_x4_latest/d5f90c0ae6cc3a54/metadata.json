@@ -1,0 +1,30 @@
+{
+  "status": "complete",
+  "payload": {
+    "label": "stageB_no_offroad_x4_latest",
+    "checkpoint_abs": "/isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-07-08_08-03-39_ppo_torch_stageB_mixed_1to8_plus9x4_flexible_anchor_no_offroad_from_final_8000/checkpoints/best_agent.pt",
+    "checkpoint_size": 12878474,
+    "checkpoint_mtime_ns": 1783493572347632333,
+    "train_config_abs": "/isaac-sim/workplace/HiSAF/hisaf/configs/experiments/stage_b_mixed_1to8_plus9x4_flexible_anchor_no_offroad_from_final.yaml",
+    "train_config_sha1": "dc9d24c30829fa7237588f0e1ae6c89f6103df5a",
+    "task": "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
+    "model_type": "temporal_predictive_lstm_vel_token",
+    "scenarios": "1,2,3,4,5,6,7,8",
+    "num_envs": 2048,
+    "eval_steps": 1000,
+    "success_road_tolerance_m": "0.0",
+    "success_multi_dynamic_road_tolerance_m": "0.0",
+    "success_ignore_out_of_road": "0",
+    "hard_road_tolerance_m": "0.0",
+    "multi_dynamic_hard_road_tolerance_m": "0.0",
+    "multi_dynamic_ignore_out_of_road_termination": "1",
+    "multi_dynamic_ignore_out_of_road_reward": "1",
+    "seed": 45
+  },
+  "description": "Latest Stage B mixed 1-8 plus scenario 9 x4, multi-dynamic off-road reset and reward disabled",
+  "eval_summary_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_no_offroad_x4_latest/d5f90c0ae6cc3a54/eval_summary.csv",
+  "eval_report_md": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_no_offroad_x4_latest/d5f90c0ae6cc3a54/eval_report.md",
+  "log_path": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_no_offroad_x4_latest/d5f90c0ae6cc3a54/eval.log",
+  "generated_csv": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_no_offroad_x4_latest/d5f90c0ae6cc3a54/eval/eval_summary.csv",
+  "generated_report": "/home/dion/workplace/HiSAF/hisaf/outputs/eval_records/stageB_no_offroad_x4_latest/d5f90c0ae6cc3a54/eval/eval_report.md"
+}

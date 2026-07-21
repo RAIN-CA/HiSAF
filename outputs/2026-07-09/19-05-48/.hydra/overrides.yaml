@@ -1,0 +1,8 @@
+- env.force_scenario=9
+- env.success_road_tolerance_m=0.0
+- env.success_multi_dynamic_road_tolerance_m=0.0
+- env.success_ignore_out_of_road=false
+- env.hard_road_tolerance_m=0.0
+- env.multi_dynamic_hard_road_tolerance_m=0.0
+- env.multi_dynamic_ignore_out_of_road_termination=true
+- env.multi_dynamic_ignore_out_of_road_reward=true

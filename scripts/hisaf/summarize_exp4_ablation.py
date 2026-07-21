@@ -6,7 +6,7 @@ import csv
 from pathlib import Path
 
 
-ROOT = Path("/home/dion/workplace/HiSAF/hisaf")
+from hisaf.paths import HISAF_ROOT as ROOT
 
 
 def read_config(path: Path) -> dict[str, str]:
@@ -125,6 +125,8 @@ def main() -> None:
         "ablation_configurable_full": 1,
         "ablation_no_velocity_token": 2,
         "ablation_no_future_rollout": 3,
+        "ablation_no_goal_cross_attn_decoder": 4,
+        "ablation_no_velocity_token_no_future_rollout": 5,
     }
 
     md_path = out_dir / "exp4_ablation_summary_latest.md"

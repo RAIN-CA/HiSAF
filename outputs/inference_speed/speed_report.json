@@ -1,0 +1,13 @@
+{
+  "hz_mean": 555.5856031543601,
+  "hz_p95_latency_based": 445.9688569113343,
+  "latency_ms_max": 3.7800674326717854,
+  "latency_ms_mean": 1.7999026510450573,
+  "latency_ms_p50": 1.711003016680479,
+  "latency_ms_p95": 2.2423090413212776,
+  "latency_ms_p99": 2.6412419974803925,
+  "num_envs": 1,
+  "steady_state_samples": 270,
+  "total_policy_queries": 300,
+  "warmup_queries_discarded": 30
+}

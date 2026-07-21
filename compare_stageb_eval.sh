@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"/scripts/hisaf/_hisaf_bootstrap.sh
 
 MODE="${1:-full}"
 
 BASE_CKPT_DEFAULT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt"
-STAGEB_CKPT_DEFAULT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-06_03-29-55_ppo_torch_stageB_multidynamic2_basic_from_final_8000/checkpoints/best_agent.pt"
+STAGEB_CKPT_DEFAULT="logs/skrl/hisaf_go2_avoidance_direct/2026-07-06_15-44-49_ppo_torch_stageB_mixed_1to8_plus9x2_randgap_basic_from_final_8000/checkpoints/best_agent.pt"
 
 if [ ! -f "$STAGEB_CKPT_DEFAULT" ]; then
   STAGEB_CKPT_DEFAULT="$(find logs/skrl/hisaf_go2_avoidance_direct -maxdepth 2 \
-    -path "*stageB_multidynamic2_basic_from_final_8000/checkpoints/best_agent.pt" \
+    -path "*stageB_mixed_1to8_plus9x2_randgap_basic_from_final_8000/checkpoints/best_agent.pt" \
     -printf "%T@ %p\n" 2>/dev/null \
     | sort -nr \
     | head -n 1 \

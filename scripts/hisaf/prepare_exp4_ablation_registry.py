@@ -12,7 +12,7 @@ except Exception:
     yaml = None
 
 
-ROOT = Path("/home/dion/workplace/HiSAF/hisaf")
+from hisaf.paths import HISAF_ROOT as ROOT
 
 REGISTRY = ROOT / "configs/eval/exp4_model_registry.csv"
 REGISTRY_COMPAT = ROOT / "configs/eval/exp4_model_registry_compat.csv"
@@ -46,7 +46,7 @@ CANDIDATES = [
         "config": "configs/experiments/ablation_no_velocity_token.yaml",
         "model_type": "temporal_predictive_lstm_configurable",
         "patterns": [
-            "logs/skrl/hisaf_go2_avoidance_direct/*ablation_no_velocity_token*8000*/checkpoints/best_agent.pt",
+            "logs/skrl/hisaf_go2_avoidance_direct/*ablation_no_velocity_token_8000/checkpoints/best_agent.pt",
         ],
         "description": "Ablation without velocity token / velocity fusion.",
     },
@@ -58,6 +58,24 @@ CANDIDATES = [
             "logs/skrl/hisaf_go2_avoidance_direct/*ablation_no_future_rollout*8000*/checkpoints/best_agent.pt",
         ],
         "description": "Ablation without latent future rollout.",
+    },
+    {
+        "label": "ablation_no_goal_cross_attn_decoder",
+        "config": "configs/experiments/ablation_no_goal_cross_attn_decoder.yaml",
+        "model_type": "temporal_predictive_lstm_configurable",
+        "patterns": [
+            "logs/skrl/hisaf_go2_avoidance_direct/*ablation_no_goal_cross_attn_decoder*8000*/checkpoints/best_agent.pt",
+        ],
+        "description": "Ablation replacing goal-query cross-attention decoding with a goal-agnostic state-summary query.",
+    },
+    {
+        "label": "ablation_no_velocity_token_no_future_rollout",
+        "config": "configs/experiments/ablation_no_velocity_token_no_future_rollout.yaml",
+        "model_type": "temporal_predictive_lstm_configurable",
+        "patterns": [
+            "logs/skrl/hisaf_go2_avoidance_direct/*ablation_no_velocity_token_no_future_rollout*8000*/checkpoints/best_agent.pt",
+        ],
+        "description": "Reactive-avoidance proxy: velocity token and latent future rollout both disabled jointly.",
     },
 ]
 

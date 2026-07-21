@@ -51,6 +51,7 @@ class HiSAFConfigurablePredictiveLSTMSharedModel(HiSAFSharedModelBase):
         self.use_time_embedding = _env_bool("HISAF_MODEL_USE_TIME_EMBEDDING", True)
         self.use_future_rollout = _env_bool("HISAF_MODEL_USE_FUTURE_ROLLOUT", True)
         self.use_transformer_decoder = _env_bool("HISAF_MODEL_USE_TRANSFORMER_DECODER", True)
+        self.use_goal_cross_attn_decoder = _env_bool("HISAF_MODEL_USE_GOAL_CROSS_ATTN_DECODER", True)
         self.velocity_fusion = _env_str("HISAF_MODEL_VELOCITY_FUSION", "add").lower()
 
         if self.velocity_fusion not in {"add", "none"}:
@@ -196,6 +197,7 @@ class HiSAFConfigurablePredictiveLSTMSharedModel(HiSAFSharedModelBase):
             f"use_time_embedding={self.use_time_embedding}",
             f"use_future_rollout={self.use_future_rollout}",
             f"use_transformer_decoder={self.use_transformer_decoder}",
+            f"use_goal_cross_attn_decoder={self.use_goal_cross_attn_decoder}",
             f"d_model={self.d_model}",
         )
 
@@ -288,16 +290,28 @@ class HiSAFConfigurablePredictiveLSTMSharedModel(HiSAFSharedModelBase):
         current_token = self.current_obs_state_proj(current_obs_hidden).unsqueeze(1)
         future_token = self.future_rollout_state_proj(future_hidden).unsqueeze(1)
         decision_memory = torch.cat([current_token, future_token], dim=1)
+        decision_memory = self.decision_memory_norm(decision_memory)
 
         if self.use_transformer_decoder:
-            goal_query = goal_query_vec.unsqueeze(1)
+            if self.use_goal_cross_attn_decoder:
+                # Full HiSAF: use the goal embedding as the decoder query.
+                # This lets the waypoint actively select between current
+                # observation evidence and future-risk evidence.
+                decoder_query = goal_query_vec.unsqueeze(1)
+            else:
+                # Ablation: replace the goal-conditioned query with a
+                # goal-agnostic state-summary query. Goal information is
+                # still provided to the final policy/value head through
+                # goal_z, isolating the value of goal-as-query decoding.
+                decoder_query = decision_memory.mean(dim=1, keepdim=True)
+
             decision_decoded = self.decision_decoder(
-                tgt=goal_query,
-                memory=self.decision_memory_norm(decision_memory),
+                tgt=decoder_query,
+                memory=decision_memory,
             )
             decision_hidden = decision_decoded[:, 0, :]
         else:
-            decision_hidden = self.decision_memory_norm(decision_memory).mean(dim=1)
+            decision_hidden = decision_memory.mean(dim=1)
 
         self._last_current_obs_hidden = current_obs_hidden
         self._last_future_hidden = future_hidden

@@ -22,6 +22,7 @@ from hisaf.locomotion import (
     JointPDStandLocomotion,
     RslRlGo2FlatLocomotion,
 )
+from hisaf.paths import LOCOMOTION_POLICY_PATH
 from .go2_avoidance_basic_reward import (
     compute_basic_abs_reward,
     compute_multidynamic_stage_b_basic_reward,
@@ -257,7 +258,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
 
     # Low-level locomotion
     locomotion_mode = "rsl_rl_checkpoint"
-    locomotion_policy_path = "/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt"
+    locomotion_policy_path = str(LOCOMOTION_POLICY_PATH)
     locomotion_action_scale = 0.25
 
     # Reset randomization. Keep off by default for deterministic debugging.

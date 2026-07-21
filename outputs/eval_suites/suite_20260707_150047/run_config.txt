@@ -1,0 +1,13 @@
+labels=final8000,stageB_flexible_x4
+baseline_label=final8000
+task=Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0
+model_type=temporal_predictive_lstm_vel_token
+scenarios=9
+num_envs=64
+steps=300
+rounds=1
+seed_base=42
+registry=configs/eval/stageb_model_registry.csv
+record_root=outputs/eval_records
+suite_root=/home/dion/workplace/HiSAF/hisaf/outputs/eval_suites/suite_20260707_150047
+force=False

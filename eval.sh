@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-HISAF_ROOT="/home/dion/workplace/HiSAF/hisaf"
-ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
-
-cd "${HISAF_ROOT}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"/scripts/hisaf/_hisaf_bootstrap.sh
 
 if [ -n "${EXPERIMENT_CONFIG:-}" ]; then
   eval "$(python scripts/hisaf/export_experiment_config.py "$EXPERIMENT_CONFIG" eval)"

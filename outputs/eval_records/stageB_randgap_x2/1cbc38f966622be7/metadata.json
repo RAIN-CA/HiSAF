@@ -1,0 +1,18 @@
+{
+  "status": "running",
+  "payload": {
+    "label": "stageB_randgap_x2",
+    "checkpoint_abs": "/isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-07-06_15-44-49_ppo_torch_stageB_mixed_1to8_plus9x2_randgap_basic_from_final_8000/checkpoints/best_agent.pt",
+    "checkpoint_size": 12878474,
+    "checkpoint_mtime_ns": 1783337317189209141,
+    "train_config_abs": "/isaac-sim/workplace/HiSAF/hisaf/configs/experiments/stage_b_mixed_1to8_plus9x2_randgap_basic_from_final.yaml",
+    "train_config_sha1": "7a16937ba97198ec15384cfedcd41842dc305506",
+    "task": "Isaac-HiSAF-Go2-Avoidance-MultiDynamic-VelHist-Direct-v0",
+    "model_type": "temporal_predictive_lstm_vel_token",
+    "scenarios": "1,2,3,4,5,6,7,8,9,10",
+    "num_envs": 2048,
+    "eval_steps": 1000,
+    "seed": 46
+  },
+  "description": "Mixed randgap Stage B scenario 9 x2"
+}

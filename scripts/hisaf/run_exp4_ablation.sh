@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/dion/workplace/HiSAF/hisaf
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"/../../scripts/hisaf/_hisaf_bootstrap.sh
 
 EXP4_MODE="${EXP4_MODE:-high}"
 EXP4_GROUPS="${EXP4_GROUPS:-dynamic_transfer}"

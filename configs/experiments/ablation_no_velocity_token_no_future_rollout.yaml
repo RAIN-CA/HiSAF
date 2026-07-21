@@ -1,0 +1,31 @@
+experiment:
+  name: ablation_no_velocity_token_no_future_rollout
+  suffix: ablation_no_velocity_token_no_future_rollout_8000
+
+task:
+  id: Isaac-HiSAF-Go2-Avoidance-VelHist-Direct-v0
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8]
+  balanced_scenarios: true
+
+model:
+  type: temporal_predictive_lstm_configurable
+  history_len: 12
+  future_steps: 0
+  velocity_dim: 3
+  use_velocity_token: false
+  velocity_fusion: none
+  use_time_embedding: true
+  use_future_rollout: false
+  use_transformer_decoder: true
+
+training:
+  num_envs: 2048
+  max_iterations: 8000
+  metrics_csv: true
+  reward_env_csv: true
+
+eval:
+  num_envs: 512
+  steps: 1000
+  scenarios: [1, 2, 3, 4, 5, 6, 7, 8]
+  seed: 42

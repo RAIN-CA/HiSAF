@@ -5,10 +5,7 @@ export HISAF_METRICS_ENABLE="${HISAF_METRICS_ENABLE:-1}"
 export HISAF_METRICS_CSV="${HISAF_METRICS_CSV:-1}"
 export HISAF_METRICS_INTERVAL_STEPS="${HISAF_METRICS_INTERVAL_STEPS:-200}"
 
-HISAF_ROOT="/home/dion/workplace/HiSAF/hisaf"
-ISAACLAB_ROOT="/isaac-sim/workplace/IsaacLab"
-
-cd "${HISAF_ROOT}"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"/scripts/hisaf/_hisaf_bootstrap.sh
 mkdir -p tmp/stage_training_logs
 
 if [ -n "${EXPERIMENT_CONFIG:-}" ]; then

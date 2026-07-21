@@ -1,0 +1,3 @@
+label,round,seed,checkpoint,csv_path,log_path
+final8000,1,42,logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt,outputs/eval/eval_20260706_124140_64env_300steps/eval_summary.csv,outputs/eval_compare/stageb_vs_final_20260706_124140/logs/final8000_round1_seed42.log
+stageB8000,1,42,logs/skrl/hisaf_go2_avoidance_direct/2026-07-06_03-29-55_ppo_torch_stageB_multidynamic2_basic_from_final_8000/checkpoints/best_agent.pt,outputs/eval/eval_20260706_124156_64env_300steps/eval_summary.csv,outputs/eval_compare/stageb_vs_final_20260706_124140/logs/stageB8000_round1_seed42.log

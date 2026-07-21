@@ -1,0 +1,13 @@
+# HiSAF preserved checkpoints
+
+8000iter_best:
+source=logs/skrl/hisaf_go2_avoidance_direct/2026-07-01_01-43-55_ppo_torch_mixed_scenarios_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt
+copy=preserved_checkpoints/hisaf_mixed_1to8_balanced_8000iter_best_agent.pt
+
+resume8000_to20000iter_best:
+source=logs/skrl/hisaf_go2_avoidance_direct/2026-07-02_00-33-41_ppo_torch_mixed_scenarios_1to8_balanced_resume8000_to20000iter_2048env/checkpoints/best_agent.pt
+copy=preserved_checkpoints/hisaf_mixed_1to8_balanced_resume8000_to20000iter_best_agent.pt
+
+notes:
+- 8000iter showed strong performance and is kept as a stable reference checkpoint.
+- 20000iter improved only slightly, so both checkpoints should be retained for later architecture experiments.

@@ -8,12 +8,7 @@ from pathlib import Path
 import torch
 
 
-CKPT = Path(
-    "/home/dion/workplace/HiSAF/hisaf/"
-    "third_party/go2_locomotion/"
-    "hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/"
-    "checkpoints/best.pt"
-)
+from hisaf.paths import LOCOMOTION_POLICY_PATH as CKPT
 
 
 def main():
