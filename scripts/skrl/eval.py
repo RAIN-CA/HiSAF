@@ -364,6 +364,120 @@ def _apply_hisaf_temporal_env_overrides(env_cfg):
         f"observation_space={obs_dim}",
     )
 
+
+# ==== passing-side recorder (gated by env HISAF_RECORD_TRAJ; 不设=零影响) ====
+_PS = {"on": False}
+def _ps_init(raw_env):
+    import os as _os
+    path = _os.environ.get("HISAF_RECORD_TRAJ")
+    if not path:
+        _PS["on"] = False; return
+    import torch as _t
+    n = int(raw_env.num_envs); dev = raw_env.device
+    _PS.update(on=True, path=path, n=n,
+        best=_t.full((n,), float("inf"), device=dev),
+        dmin=_t.zeros(n, device=dev),
+        smin=_t.zeros(n, device=dev),
+        mindist=_t.full((n,), float("inf"), device=dev),
+        saw=_t.zeros(n, dtype=_t.bool, device=dev),
+        counts={"front": 0, "behind": 0, "no_cross": 0, "failed": 0},
+        counts_s={"front": 0, "behind": 0, "no_cross": 0, "failed": 0},
+        msum=0.0, msqsum=0.0, mcnt=0,
+        ntraj=min(n, 8), samples=[], sample_cap=18,
+        traj=[[] for _ in range(min(n, 8))])
+    print("[HiSAF][PassingSide] recording ON -> " + path)
+def _ps_step(raw_env):
+    if not _PS.get("on"): return
+    import torch as _t
+    with _t.no_grad():
+        rp = raw_env.robot.data.root_pos_w[:, :2]
+        op = raw_env.obstacle_pos_w[:, :2]; ov = raw_env.obstacle_vel_w[:, :2]
+        gd = raw_env.command_dir_w[:, :2]
+        ld = _t.stack((-gd[:, 1], gd[:, 0]), dim=-1)
+        rel = op - rp
+        along = (rel * gd).sum(-1); lat = (rel * ld).sum(-1); lspd = (ov * ld).sum(-1)
+        active = raw_env.obstacle_active.bool()
+        ovn = ov.norm(dim=-1).clamp_min(1.0e-6)
+        vhat = ov / ovn.unsqueeze(-1)
+        s = ((rp - op) * vhat).sum(-1)
+        dist = rel.norm(dim=-1)
+        d = lat * lspd
+        cand = active & (lspd.abs() > 0.05)
+        with _t.inference_mode(False):
+            _PS["saw"] = (_PS["saw"] | cand).clone()
+            aa = along.abs()
+            upd = cand & (aa < _PS["best"])
+            _PS["best"] = _t.where(upd, aa, _PS["best"]).clone()
+            _PS["dmin"] = _t.where(upd, d, _PS["dmin"]).clone()
+            _PS["smin"] = _t.where(upd, s, _PS["smin"]).clone()
+            mupd = cand & (dist < _PS["mindist"])
+            _PS["mindist"] = _t.where(mupd, dist, _PS["mindist"]).clone()
+        for i in range(_PS["ntraj"]):
+            _PS["traj"][i].append([round(float(rp[i, 0]), 3), round(float(rp[i, 1]), 3),
+                                   round(float(op[i, 0]), 3), round(float(op[i, 1]), 3), bool(active[i])])
+def _ps_crossed(i):
+    return bool(_PS["saw"][i]) and float(_PS["best"][i]) <= 1.0
+def _ps_label_d(i, ok):
+    if not ok: return "failed"
+    if not _ps_crossed(i): return "no_cross"
+    return "behind" if float(_PS["dmin"][i]) > 0.0 else "front"
+def _ps_label_s(i, ok):
+    if not ok: return "failed"
+    if not _ps_crossed(i): return "no_cross"
+    return "front" if float(_PS["smin"][i]) > 0.0 else "behind"
+def _ps_finalize(raw_env, done_mask):
+    if not _PS.get("on") or done_mask is None: return
+    import torch as _t
+    def _flat(name):
+        v = getattr(raw_env, name, None)
+        return None if v is None else v.bool().flatten()
+    rg = _flat("_last_reached_goal"); col = _flat("_last_collision"); fall = _flat("_last_fall_down")
+    with _t.inference_mode(False):
+        dm = done_mask.bool().flatten()
+        if dm.numel() != _PS["n"]: return
+        for i in _t.nonzero(dm, as_tuple=False).flatten().tolist():
+            ok = True
+            if rg is not None:
+                ok = bool(rg[i]) and not (col is not None and bool(col[i])) and not (fall is not None and bool(fall[i]))
+            lab = _ps_label_d(i, ok); labs = _ps_label_s(i, ok)
+            _PS["counts"][lab] += 1
+            _PS["counts_s"][labs] += 1
+            if ok and _ps_crossed(i):
+                md = float(_PS["mindist"][i])
+                if md < 1.0e8:
+                    _PS["msum"] += md; _PS["msqsum"] += md * md; _PS["mcnt"] += 1
+            if i < _PS["ntraj"]:
+                if len(_PS["samples"]) < _PS["sample_cap"]:
+                    _PS["samples"].append({"label_d": lab, "label_s": labs, "success": ok,
+                        "d_at_cross": round(float(_PS["dmin"][i]), 4),
+                        "s_at_cross": round(float(_PS["smin"][i]), 4),
+                        "min_dist": round(float(_PS["mindist"][i]), 4),
+                        "min_along": round(float(_PS["best"][i]), 3),
+                        "traj": _PS["traj"][i]})
+                _PS["traj"][i] = []
+            _PS["best"][i] = float("inf"); _PS["dmin"][i] = 0.0; _PS["smin"][i] = 0.0
+            _PS["mindist"][i] = float("inf"); _PS["saw"][i] = False
+def _ps_write():
+    if not _PS.get("on"): return
+    import json as _j, math as _m
+    from pathlib import Path as _P
+    c = _PS["counts"]; cs = _PS["counts_s"]
+    fb = c["front"] + c["behind"]; fbs = cs["front"] + cs["behind"]
+    mcnt = _PS["mcnt"]; mmean = (_PS["msum"]/mcnt) if mcnt else None
+    mstd = (_m.sqrt(max(0.0, _PS["msqsum"]/mcnt - mmean*mmean)) if mmean is not None else None)
+    out = {"counts": c, "counts_d": c, "counts_s": cs,
+           "behind_fraction_d": (c["behind"]/fb if fb else None),
+           "behind_fraction_s": (cs["behind"]/fbs if fbs else None),
+           "min_dist_mean_success": (round(mmean, 4) if mmean is not None else None),
+           "min_dist_std_success": (round(mstd, 4) if mstd is not None else None),
+           "n_success_crosses": fb, "n_margin_samples": mcnt,
+           "sample_trajectories": _PS["samples"]}
+    _P(_PS["path"]).parent.mkdir(parents=True, exist_ok=True)
+    _P(_PS["path"]).write_text(_j.dumps(out, indent=2))
+    print("[HiSAF][PassingSide] d=" + str(c) + " s=" + str(cs) +
+          " margin_mean=" + (str(round(mmean, 3)) if mmean is not None else "None") + " -> " + _PS["path"])
+# ==== end passing-side recorder ====
+
 @hydra_task_config(args_cli.task, agent_cfg_entry_point)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, experiment_cfg: dict):
     checkpoint = Path(args_cli.checkpoint).expanduser().resolve()
@@ -404,6 +518,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     runner.agent.set_running_mode("eval")
 
     obs, _ = env.reset()
+    _ps_init(raw_env)
 
     action_hold = max(1, int(args_cli.action_hold))
     cached_actions: Any | None = None
@@ -447,6 +562,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                 actions = _clone_actions_for_hold(cached_actions)
 
             obs, rewards, terminated, truncated, infos = env.step(actions)
+            _ps_step(raw_env)
 
         reward_sum += _tensor_sum(rewards)
         reward_numel += _tensor_numel(rewards)
@@ -465,6 +581,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         else:
             done_mask = terminated_mask | truncated_mask
 
+        _ps_finalize(raw_env, done_mask)
         if done_mask.numel() > 0:
             done_mask = done_mask.bool()
             reached_goal = _raw_bool_attr_flat(raw_env, "_last_reached_goal", done_mask)
@@ -580,6 +697,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     out_path = Path(args_cli.output_json).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result, indent=2, sort_keys=True))
+    _ps_write()
 
     print("[HiSAF][Eval] Result:")
     print(json.dumps(result, indent=2, sort_keys=True))

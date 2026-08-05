@@ -10,6 +10,7 @@ from isaaclab.assets import Articulation, RigidObject, RigidObjectCfg
 from isaaclab.envs import DirectRLEnv, DirectRLEnvCfg
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import MultiMeshRayCaster, MultiMeshRayCasterCfg
+from hisaf.sensor.reasan_lidar_pattern import ReasanRay3x180PatternCfg
 from isaaclab.sensors.ray_caster.patterns import GridPatternCfg
 from isaaclab.sim import SimulationCfg
 from isaaclab.terrains import TerrainImporterCfg
@@ -123,6 +124,35 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
             ordering="xy",
         ),
         max_distance=3.0,
+        debug_vis=False,
+        mesh_prim_paths=[
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/envs/env_.*/Obstacle",
+                is_shared=False,
+                merge_prim_meshes=True,
+                track_mesh_transforms=True,
+            ),
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/ground",
+                is_shared=True,
+                merge_prim_meshes=True,
+                track_mesh_transforms=False,
+            ),
+        ],
+    )
+
+    # REASAN迁移评估专用的水平LiDAR,不影响HiSAF自己的height_scanner。
+    # 原样复刻REASAN raycaster_measure在num_ray_centers=1配置下的布局:
+    # 3圈180条水平射线,叠在z=0.0/0.1/0.2m三个高度上。
+    # 挂载点/ray_alignment对齐REASAN go2_filter_env_cfg.py里
+    # raycaster_measure的写法(yaw对齐,不跟随横滚俯仰)。
+    reasan_lidar = MultiMeshRayCasterCfg(
+        prim_path="/World/envs/env_.*/Robot/base",
+        update_period=0.02,
+        offset=MultiMeshRayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 0.0)),
+        ray_alignment="yaw",
+        pattern_cfg=ReasanRay3x180PatternCfg(),
+        max_distance=6.0,
         debug_vis=False,
         mesh_prim_paths=[
             MultiMeshRayCasterCfg.RaycastTargetCfg(
@@ -954,6 +984,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         self.height_scanner = MultiMeshRayCaster(self.cfg.height_scanner)
         self.scene.sensors["height_scanner"] = self.height_scanner
+        self.reasan_lidar = MultiMeshRayCaster(self.cfg.reasan_lidar)
+        self.scene.sensors["reasan_lidar"] = self.reasan_lidar
 
         self.cfg.terrain.num_envs = self.scene.cfg.num_envs
         self.cfg.terrain.env_spacing = self.scene.cfg.env_spacing

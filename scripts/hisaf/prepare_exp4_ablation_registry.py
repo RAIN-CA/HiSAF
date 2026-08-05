@@ -100,7 +100,7 @@ def newest_checkpoint(patterns: list[str]) -> Path | None:
     hits: list[Path] = []
     for pattern in patterns:
         hits.extend(Path(x) for x in glob.glob(str(ROOT / pattern)))
-    hits = [p for p in hits if p.is_file()]
+    hits = [p for p in hits if p.is_file() and "_seed" not in p.as_posix()]
     if not hits:
         return None
     return max(hits, key=lambda p: p.stat().st_mtime)

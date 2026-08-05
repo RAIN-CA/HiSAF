@@ -18,7 +18,7 @@ def newest_match(patterns: Iterable[str]) -> Path | None:
     matches: list[Path] = []
     for pattern in patterns:
         matches.extend(ROOT.glob(pattern))
-    matches = [p for p in matches if p.is_file()]
+    matches = [p for p in matches if p.is_file() and "_seed" not in p.as_posix()]
     if not matches:
         return None
     return max(matches, key=lambda p: p.stat().st_mtime)

@@ -89,6 +89,7 @@ run_stage_a() {
     --task "${TASK}" \
     --num_envs "${NUM_ENVS}" \
     --max_iterations "${STAGE_A_ITERS}" \
+    ${SEED:+--seed ${SEED}} \
     --headless \
     2>&1 | tee "${STAGE_A_LOG}"
 }
