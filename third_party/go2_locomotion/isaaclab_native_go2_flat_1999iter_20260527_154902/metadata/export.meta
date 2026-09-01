@@ -1,0 +1,7 @@
+EXPORT_TIME=2026-05-27T15:53:39+08:00
+TASK_NAME=Isaac-Velocity-Flat-Unitree-Go2-v0
+IMPORT_RUN=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_import_isaaclab_native_go2_flat_1999iter_20260527_154902
+SOURCE_POLICY_PT=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_import_isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+SOURCE_POLICY_ONNX=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_import_isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.onnx
+LOCAL_POLICY_PT=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+LOCAL_POLICY_ONNX=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.onnx

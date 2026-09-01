@@ -10,19 +10,19 @@
 
 ## Aggregate
 
-- Mean reward across scenario means: `3.133419`
-- Total done count: `34933`
-- Success rate per done: `0.927089`
-- Collision rate per done: `0.062920`
-- Out-of-road rate per done: `0.006441`
-- Fall rate per done: `0.003521`
+- Mean reward across scenario means: `3.131762`
+- Total done count: `34931`
+- Success rate per done: `0.924279`
+- Collision rate per done: `0.066445`
+- Out-of-road rate per done: `0.005611`
+- Fall rate per done: `0.003607`
 - Timeout rate per done: `0.000057`
 
 ## Per-scenario summary
 
 | scenario | reward_mean | done | success_rate | collision_rate | out_of_road_rate | fall_rate | timeout_rate |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 11 | 3.006858 | 8406 | 0.917678 | 0.068879 | 0.005710 | 0.007733 | 0.000000 |
-| 12 | 3.477969 | 9599 | 0.986353 | 0.013647 | 0.000000 | 0.000000 | 0.000000 |
-| 13 | 2.989125 | 8390 | 0.880453 | 0.106079 | 0.007867 | 0.005602 | 0.000119 |
-| 14 | 3.059724 | 8538 | 0.915554 | 0.070040 | 0.013001 | 0.001288 | 0.000117 |
+| 11 | 3.006352 | 8377 | 0.919661 | 0.068402 | 0.004656 | 0.007162 | 0.000119 |
+| 12 | 3.479012 | 9593 | 0.987074 | 0.012718 | 0.000208 | 0.000000 | 0.000000 |
+| 13 | 2.980472 | 8444 | 0.865467 | 0.121270 | 0.007342 | 0.005921 | 0.000000 |
+| 14 | 3.061211 | 8517 | 0.916402 | 0.070682 | 0.010919 | 0.001879 | 0.000117 |

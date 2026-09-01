@@ -1,78 +1,17 @@
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-*.egg-info/
-build/
-dist/
-
-# Virtual envs
-.env
-.venv/
-venv/
-env/
-*.conda
-
-# Isaac / Omniverse / cache
-.cache/
-.kit/
-.omniverse/
-*.usd~
-*.usdc
-*.usda.tmp
-*.log
-kit_*.log
-
-# Training outputs
+# 大件与运行产物: 不进 GitHub 档
 logs/
-tmp/
-runs/
+outputs/
 wandb/
-checkpoints/
-**/checkpoints/
-**/best_agent.pt
-**/agent_*.pt
 *.pt
 *.pth
 *.ckpt
-*.onnx
-*.engine
-
-# Metrics / analysis outputs
-**/metrics/
-hisaf_train_metrics.csv
-*_metrics.csv
-*.png
-
-# Local large files / third-party assets
-third_party/
-*.tar
+*.tgz
 *.tar.gz
 *.zip
-*.7z
-*.rar
-
-# IDE / OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# Secrets / local credentials
-*.key
-*.pem
-*.token
-credentials*
-secrets*
-
-# Machine-local path configuration
-hisaf_paths.env
-hisaf_paths.env.*
-!hisaf_paths.env.example
-
-# Experiment and evaluation outputs
-outputs/
+*.mp4
+*.bak
+*.bak.*
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.isaac/

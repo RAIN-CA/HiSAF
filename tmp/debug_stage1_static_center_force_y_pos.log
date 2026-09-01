@@ -1,0 +1,48 @@
+============================================================
+[HiSAF] Quick Play
+TIME=2026-06-20T15:26:54+08:00
+HISAF_ROOT=/home/dion/workplace/HiSAF/hisaf
+MODEL_ARG=stage1
+RUN_KIND=stageA
+MODEL_TYPE=temporal_heatmap_crossattn
+SCENARIO=1
+NUM_ENVS=4
+HEADLESS=1
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-20_03-37-36_ppo_torch_stageA_static_sdf_diravoid_recenter_goal05
+MAX_ITER=<none>
+ROLLOUT_STEPS=32
+CKPT_SELECT_MODE=manual_CHECKPOINT
+CHECKPOINT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-20_03-37-36_ppo_torch_stageA_static_sdf_diravoid_recenter_goal05/checkpoints/best_agent.pt
+HISAF_USE_TRANSFORMER_MODEL=1
+============================================================
+============================================================
+[HiSAF] Play avoidance policy
+TIME=2026-06-20T15:26:54+08:00
+HISAF_ROOT=/home/dion/workplace/HiSAF/hisaf
+ISAACLAB_ROOT=/isaac-sim/workplace/IsaacLab
+TASK_NAME=Isaac-HiSAF-Go2-Avoidance-Direct-v0
+NUM_ENVS=4
+SCENARIO=1
+HEADLESS=1
+============================================================
+[HiSAF] Using checkpoint:
+  logs/skrl/hisaf_go2_avoidance_direct/2026-06-20_03-37-36_ppo_torch_stageA_static_sdf_diravoid_recenter_goal05/checkpoints/best_agent.pt
+============================================================
+[HiSAF] Launching play...
+============================================================
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[INFO] Loading experiment from directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-20_15-26-57.log[0m
+[36m======================================================================================[0m
+
+[33m15:26:57 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
+[38;20m[skrl:INFO] Seed: 42[0m
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/torch/nn/modules/transformer.py:382: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  warnings.warn(

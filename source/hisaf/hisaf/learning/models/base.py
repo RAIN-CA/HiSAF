@@ -1,8 +1,16 @@
+import os
 import torch
 import torch.nn as nn
 
 from skrl.models.torch import Model, GaussianMixin, DeterministicMixin
 from skrl.utils.spaces.torch import unflatten_tensorized_space
+
+
+def _env_int(name, default):
+    value = os.environ.get(name)
+    if value is None or str(value).strip() == "":
+        return int(default)
+    return int(value)
 
 
 class HiSAFSharedModelBase(GaussianMixin, DeterministicMixin, Model):
@@ -33,7 +41,7 @@ class HiSAFSharedModelBase(GaussianMixin, DeterministicMixin, Model):
         )
         DeterministicMixin.__init__(self, clip_actions=False, role="value")
 
-        self.grid_size = 16
+        self.grid_size = _env_int("HISAF_MODEL_GRID_SIZE", 16)
         self.num_cells = self.grid_size * self.grid_size
         self.history_len = 12
         self.goal_dim = 2

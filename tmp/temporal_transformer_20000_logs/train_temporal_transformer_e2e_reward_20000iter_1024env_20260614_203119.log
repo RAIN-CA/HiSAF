@@ -1,0 +1,150 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H   [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[HiSAF] max_iterations override: 20000 rollouts: 32 => trainer.timesteps: 640000
+[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+Exact experiment name requested from command line: 2026-06-14_20-31-23_ppo_torch
+[2026-06-14 20:31:23,347][__main__][WARNING] - IO descriptors are only supported for manager based RL environments. No IO descriptors will be exported.
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-14_20-31-23.log[0m
+[36m======================================================================================[0m
+
+[33m20:31:23 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
+[38;20m[skrl:INFO] Seed: 42[0m
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/torch/nn/modules/transformer.py:382: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  warnings.warn(
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: Time taken for scene creation : 3.113218 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 1024
+	Environment spacing   : 4.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 1.822176 seconds
+[INFO]: Completed setting up the environment...
+[HiSAF] Loaded Go2 locomotion JIT policy: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+[HiSAF] locomotion adapter loaded: mode=official_jit, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+[HiSAF] Installed Transformer Runner model patch
+==================================================
+Shared model (roles): ['policy', 'value']
+==================================================
+
+class SharedModel(GaussianMixin,DeterministicMixin, Model):
+    def __init__(self, observation_space, action_space, device):
+        Model.__init__(self, observation_space, action_space, device)
+        GaussianMixin.__init__(
+            self,
+            clip_actions=True,
+            clip_log_std=True,
+            min_log_std=-20.0,
+            max_log_std=2.0,
+            reduction="sum",
+            role="policy",
+        )
+        DeterministicMixin.__init__(self, clip_actions=False, role="value")
+
+        self.net_container = nn.Sequential(
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=128),
+            nn.ELU(),
+        )
+        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
+        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
+        self.value_layer = nn.LazyLinear(out_features=1)
+
+    def act(self, inputs, role):
+        if role == "policy":
+            return GaussianMixin.act(self, inputs, role)
+        elif role == "value":
+            return DeterministicMixin.act(self, inputs, role)
+    
+    def compute(self, inputs, role=""):
+        if role == "policy":
+            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+            net = self.net_container(states)
+            self._shared_output = net
+            output = self.policy_layer(net)
+            return output, self.log_std_parameter, {}
+        elif role == "value":
+            if self._shared_output is None:
+                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+                net = self.net_container(states)
+                shared_output = net
+            else:
+                shared_output = self._shared_output
+            self._shared_output = None
+            output = self.value_layer(shared_output)
+            return output, {}
+    
+--------------------------------------------------
+[HiSAF] skrl generated model keys: ['agent']
+[HiSAF] HISAF_MODEL_TYPE=temporal_transformer
+[HiSAF] Model class=HiSAFTemporalTransformerSharedModel
+[HiSAF] Using HiSAF registry model for nested agent policy/value
+HiSAFTemporalTransformerSharedModel(
+  (frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=256, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (goal_encoder): Sequential(
+    (0): Linear(in_features=2, out_features=64, bias=True)
+    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=64, out_features=64, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (temporal_input_proj): Sequential(
+    (0): Linear(in_features=192, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (temporal): TransformerEncoder(
+    (layers): ModuleList(
+      (0-1): 2 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (post): Sequential(
+    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=192, out_features=192, bias=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=192, out_features=192, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (policy_layer): Linear(in_features=192, out_features=16, bias=True)
+  (value_layer): Linear(in_features=192, out_features=1, bias=True)
+)
+[HiSAF] Installed skrl Memory.add_samples None debug patch
+  0%|          | 0/640000 [00:00<?, ?it/s]  0%|          | 1/640000 [00:00<60:28:33,  2.94it/s]  0%|          | 6/640000 [00:00<10:51:09, 16.38it/s]  0%|          | 12/640000 [00:00<6:23:06, 27.84it/s]  0%|          | 19/640000 [00:00<4:39:37, 38.14it/s]  0%|          | 25/640000 [00:00<4:03:19, 43.83it/s]  0%|          | 31/640000 [00:00<3:42:26, 47.95it/s]  0%|          | 37/640000 [00:02<14:24:31, 12.34it/s]  0%|          | 44/640000 [00:02<10:17:15, 17.28it/s]  0%|          | 50/640000 [00:02<8:10:19, 21.75it/s]   0%|          | 56/640000 [00:02<6:36:53, 26.87it/s]  0%|          | 62/640000 [00:02<5:35:19, 31.81it/s]  0%|          | 68/640000 [00:03<14:10:37, 12.54it/s]  0%|          | 74/640000 [00:03<10:48:41, 16.44it/s]  0%|          | 80/640000 [00:03<8:28:33, 20.97it/s]   0%|          | 87/640000 [00:04<6:37:59, 26.80it/s]  0%|          | 93/640000 [00:04<5:34:28, 31.89it/s]  0%|          | 99/640000 [00:05<14:00:06, 12.69it/s]  0%|          | 105/640000 [00:05<10:46:07, 16.51it/s]  0%|          | 112/640000 [00:05<8:10:50, 21.73it/s]   0%|          | 118/640000 [00:05<6:47:36, 26.16it/s]  0%|          | 125/640000 [00:05<5:32:21, 32.09it/s]  0%|          | 131/640000 [00:06<13:38:27, 13.03it/s]  0%|          | 138/640000 [00:06<10:11:27, 17.44it/s]  0%|          | 145/640000 [00:07<7:52:58, 22.55it/s]   0%|          | 151/640000 [00:07<6:31:44, 27.22it/s]  0%|          | 158/640000 [00:07<5:23:17, 32.99it/s]  0%|          | 164/640000 [00:08<13:23:47, 13.27it/s]  0%|          | 171/640000 [00:08<10:04:20, 17.65it/s]  0%|          | 178/640000 [00:08<7:49:05, 22.73it/s]   0%|          | 185/640000 [00:08<6:17:47, 28.23it/s]  0%|          | 191/640000 [00:08<5:23:17, 32.98it/s]

@@ -31,6 +31,13 @@ def _set_base_velocity_command_range(
     base_velocity.ranges.ang_vel_z = ang_vel_z
 
 
+def _enable_self_collisions(cfg):
+    robot=cfg.scene.robot; spawn=getattr(robot,"spawn",None)
+    if spawn is None or getattr(spawn,"articulation_props",None) is None: return
+    cfg.scene.robot=robot.replace(spawn=spawn.replace(
+        articulation_props=spawn.articulation_props.replace(enabled_self_collisions=True)))
+
+
 @configclass
 class HiSAFGo2FlatLocomotionBasicEnvCfg(UnitreeGo2FlatEnvCfg):
     """HiSAF mirror of IsaacLab official Unitree Go2 flat velocity-locomotion task.
@@ -41,6 +48,7 @@ class HiSAFGo2FlatLocomotionBasicEnvCfg(UnitreeGo2FlatEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
+        _enable_self_collisions(self)
 
         if hasattr(self.commands, "base_velocity"):
             self.commands.base_velocity.debug_vis = True
@@ -52,6 +60,7 @@ class HiSAFGo2FlatLocomotionBasicEnvCfg_PLAY(UnitreeGo2FlatEnvCfg_PLAY):
 
     def __post_init__(self):
         super().__post_init__()
+        _enable_self_collisions(self)
 
         if hasattr(self.commands, "base_velocity"):
             self.commands.base_velocity.debug_vis = True

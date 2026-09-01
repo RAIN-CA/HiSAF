@@ -1,0 +1,323 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-07_16-47-03.log[0m
+[36m======================================================================================[0m
+
+[33m16:47:03 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: Time taken for scene creation : 2.075536 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 4
+	Environment spacing   : 4.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 0.454987 seconds
+[INFO]: Completed setting up the environment...
+[HiSAF] Loaded Go2 locomotion JIT policy: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+[HiSAF] locomotion adapter loaded: mode=official_jit, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
+====================================================================================================
+[HiSAF DEBUG] Policy behavior / circling inspection
+====================================================================================================
+TASK: Isaac-HiSAF-Go2-Avoidance-Direct-v0
+mode: fixed_forward
+checkpoint: 
+scenario: 0
+num_envs: 4
+steps: 500
+print_every: 100
+seed: 42
+----------------------------------------------------------------------------------------------------
+cfg.observation_space: 1026
+cfg.action_space: 16
+cfg.episode_length_s: 30.0
+cfg.decimation: 4
+cfg.sim.dt: 0.005
+env_dt: 0.02
+cfg.goal_x: 6.0
+cfg.road_length: 6.0
+cfg.reached_goal_radius: 1.2
+cfg.goal_stop_radius: 0.6
+cfg.base_command_vx: 1.0
+cfg.max_command_vx: 1.0
+cfg.max_command_wz: 1.0
+cfg.command_smoothing_alpha: 0.7
+cfg.direction_num_classes: 9
+cfg.yaw_num_classes: 7
+cfg.stop_direction_id: <NOT FOUND>
+cfg.reward_progress_weight: 60.0
+cfg.reward_goal_distance_delta_weight: 45.0
+cfg.reward_goal_distance_weight: 0.5
+cfg.reward_reached_goal_weight: 220.0
+cfg.reward_goal_stop_weight: 8.0
+cfg.reward_stop_penalty: 3.0
+cfg.reward_dynamic_stop_weight: 2.0
+cfg.reward_idle_weight: 2.0
+cfg.reward_no_progress_weight: 1.5
+cfg.reward_time_penalty: 0.08
+cfg.reward_time_progressive_weight: <NOT FOUND>
+cfg.reward_heading_alignment_weight: 0.05
+cfg.reward_heading_error_weight: 0.25
+cfg.reward_action_rate_weight: 0.005
+cfg.reward_direction_switch_weight: 0.08
+cfg.reward_yaw_switch_weight: 0.04
+cfg.reward_command_delta_weight: 0.05
+cfg.reward_collision_weight: 18.0
+cfg.reward_proximity_weight: 0.8
+cfg.reward_too_close_weight: 0.8
+====================================================================================================
+
+----------------------------------------------------------------------------------------------------
+step: 0
+root_local_xy: [0.0, 0.0]
+root_z: 0.4
+root_vel: [0.0, 0.0, 0.0]
+root_speed_xy: 0.0
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.0
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.0, 0.0, 0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.421
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 6.0
+
+----------------------------------------------------------------------------------------------------
+step: 1
+root_local_xy: [0.0, 0.0]
+root_z: 0.398
+root_vel: [-0.0, -0.001, -0.169]
+root_speed_xy: 0.001
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.0
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.3, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.421
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 1.0
+prev_goal_dist_env0: 6.0
+reward: -4.17
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 2
+root_local_xy: [-0.0, -0.0]
+root_z: 0.393
+root_vel: [-0.002, -0.007, -0.354]
+root_speed_xy: 0.007
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.0
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.51, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.421
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 6.0
+reward: -4.032
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 3
+root_local_xy: [-0.0, -0.0]
+root_z: 0.384
+root_vel: [-0.006, -0.011, -0.527]
+root_speed_xy: 0.012
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.0
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.657, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.422
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 6.0
+reward: -4.039
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 5
+root_local_xy: [-0.001, 0.0]
+root_z: 0.356
+root_vel: [-0.025, 0.01, -0.801]
+root_speed_xy: 0.027
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.001
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.832, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.422
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 6.001
+reward: -4.078
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 10
+root_local_xy: [-0.001, 0.006]
+root_z: 0.304
+root_vel: [0.073, 0.078, -0.202]
+root_speed_xy: 0.107
+goal_local_xy: [6.0, 0.0]
+goal_dist: 6.001
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.972, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.418
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 6.001
+reward: -1.916
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 20
+root_local_xy: [0.069, 0.007]
+root_z: 0.271
+root_vel: [0.516, 0.052, -0.086]
+root_speed_xy: 0.518
+goal_local_xy: [6.0, 0.0]
+goal_dist: 5.931
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [0.999, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 141.368
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 5.931
+reward: 0.562
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 100
+root_local_xy: [0.931, 0.01]
+root_z: 0.259
+root_vel: [0.498, -0.0, -0.035]
+root_speed_xy: 0.498
+goal_local_xy: [6.0, 0.0]
+goal_dist: 5.069
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [1.0, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy: [100.0, 100.0]
+obstacle_vel: [0.0, 0.0, 0.0]
+obstacle_radius: 0.424
+dist_robot_obstacle: 140.757
+smooth_penalty_dir_switch: 0.0
+smooth_penalty_yaw_switch: 0.0
+smooth_penalty_cmd_delta: 0.0
+prev_goal_dist_env0: 5.069
+reward: 0.586
+terminated: False
+truncated: False
+
+----------------------------------------------------------------------------------------------------
+step: 200
+root_local_xy: [2.015, 0.068]
+root_z: 0.257
+root_vel: [0.519, 0.062, 0.05]
+root_speed_xy: 0.523
+goal_local_xy: [6.0, 0.0]
+goal_dist: 3.985
+selected_direction_id: 0
+selected_yaw_id: 3
+locomotion_cmd: [1.0, 0.0, -0.0]
+abs_wz: 0.0
+obstacle_active: False
+obstacle_local_xy:Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
+[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260607_164700.log
+2026-06-07T08:47:00Z [64ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
+2026-06-07T08:47:00Z [289ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
+2026-06-07T08:47:00Z [415ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
+2026-06-07T08:47:00Z [422ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
+2026-06-07T08:47:02Z [2,523ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+2026-06-07T08:47:02Z [2,523ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 550.107.02    | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|---------------------------------------------------------------------------------------------|
+| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
+|     |                                  |        |     |            | 2204      | afcb5f3e.. |
+|     |                                  |        |     |            | 1         |            |
+|---------------------------------------------------------------------------------------------|
+| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
+|     |                                  |        |     |            | 4680      | 86808046.. |
+|     |                                  |        |     |            | 0         |            |
+|=============================================================================================|
+| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-111-generic
+| Processor: 12th Gen Intel(R) Core(TM) i7-12700
+| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
+| Available Cores:  20 
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 39850 | Free Memory: 31176
+| Total Page/Swap (MB): 2047 | Free Page/Swap: 2047
+|---------------------------------------------------------------------------------------------|
+2026-06-07T08:47:03Z [2,619ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.
+2026-06-07T08:47:03Z [2,651ms] [Warning] [omni.kvdb.plugin] Disabling key-value database because another kit process is locking it

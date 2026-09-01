@@ -1,0 +1,873 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.manager_based.go2_flat_locomotion_basic.go2_flat_locomotion_basic_env_cfg:HiSAFGo2FlatLocomotionBasic3msEnvCfg
+[INFO]: Parsing configuration from: hisaf.tasks.manager_based.go2_flat_locomotion_basic.agents.rsl_rl_ppo_cfg:HiSAFGo2FlatLocomotionBasicPPORunnerCfg
+[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/rsl_rl/hisaf_go2_flat_locomotion_basic
+Exact experiment name requested from command line: 2026-06-23_21-30-29
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-23_21-30-29.log[0m
+[36m======================================================================================[0m
+
+[33m21:30:29 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[33m21:30:32 [terrain_importer.py] WARNING: Visual material specified for ground plane but no diffuse color found. Using default color: (0.0, 0.0, 0.0)[0m
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/utils/utils.py:245: UserWarning: The observation configuration dictionary 'obs_groups' must contain the 'policy' key. As an observation group with the name 'policy' was found, this is assumed to be the observation set. Consider adding the 'policy' key to the 'obs_groups' dictionary for clarity. This behavior will be removed in a future version.
+  warnings.warn(
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/utils/utils.py:291: UserWarning: The observation configuration dictionary 'obs_groups' must contain the 'critic' key. As the configuration for 'critic' is missing, the observations from the 'policy' set are used. Consider adding the 'critic' key to the 'obs_groups' dictionary for clarity. This behavior will be removed in a future version.
+  warnings.warn(
+[INFO]: Time taken for scene creation : 5.412841 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 4096
+	Environment spacing   : 2.5
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 2.478193 seconds
+[INFO] Command Manager:  <CommandManager> contains 1 active terms.
++------------------------------------------------+
+|              Active Command Terms              |
++-------+---------------+------------------------+
+| Index | Name          |          Type          |
++-------+---------------+------------------------+
+|   0   | base_velocity | UniformVelocityCommand |
++-------+---------------+------------------------+
+
+[INFO] Event Manager:  <EventManager> contains 2 active terms.
++--------------------------------------+
+| Active Event Terms in Mode: 'startup' |
++----------+---------------------------+
+|  Index   | Name                      |
++----------+---------------------------+
+|    0     | physics_material          |
+|    1     | add_base_mass             |
++----------+---------------------------+
++---------------------------------------+
+|  Active Event Terms in Mode: 'reset'  |
++--------+------------------------------+
+| Index  | Name                         |
++--------+------------------------------+
+|   0    | base_external_force_torque   |
+|   1    | reset_base                   |
+|   2    | reset_robot_joints           |
++--------+------------------------------+
+
+[INFO] Recorder Manager:  <RecorderManager> contains 0 active terms.
++---------------------+
+| Active Recorder Terms |
++-----------+---------+
+|   Index   | Name    |
++-----------+---------+
++-----------+---------+
+
+[INFO] Action Manager:  <ActionManager> contains 1 active terms.
++------------------------------------+
+|  Active Action Terms (shape: 12)   |
++--------+-------------+-------------+
+| Index  | Name        |   Dimension |
++--------+-------------+-------------+
+|   0    | joint_pos   |          12 |
++--------+-------------+-------------+
+
+[INFO] Observation Manager: <ObservationManager> contains 1 groups.
++---------------------------------------------------------+
+| Active Observation Terms in Group: 'policy' (shape: (48,)) |
++-----------+---------------------------------+-----------+
+|   Index   | Name                            |   Shape   |
++-----------+---------------------------------+-----------+
+|     0     | base_lin_vel                    |    (3,)   |
+|     1     | base_ang_vel                    |    (3,)   |
+|     2     | projected_gravity               |    (3,)   |
+|     3     | velocity_commands               |    (3,)   |
+|     4     | joint_pos                       |   (12,)   |
+|     5     | joint_vel                       |   (12,)   |
+|     6     | actions                         |   (12,)   |
++-----------+---------------------------------+-----------+
+
+[INFO] Termination Manager:  <TerminationManager> contains 2 active terms.
++---------------------------------+
+|     Active Termination Terms    |
++-------+--------------+----------+
+| Index | Name         | Time Out |
++-------+--------------+----------+
+|   0   | time_out     |   True   |
+|   1   | base_contact |  False   |
++-------+--------------+----------+
+
+[INFO] Reward Manager:  <RewardManager> contains 10 active terms.
++-----------------------------------------+
+|           Active Reward Terms           |
++-------+----------------------+----------+
+| Index | Name                 |   Weight |
++-------+----------------------+----------+
+|   0   | track_lin_vel_xy_exp |      1.5 |
+|   1   | track_ang_vel_z_exp  |     0.75 |
+|   2   | lin_vel_z_l2         |     -2.0 |
+|   3   | ang_vel_xy_l2        |    -0.05 |
+|   4   | dof_torques_l2       |  -0.0002 |
+|   5   | dof_acc_l2           | -2.5e-07 |
+|   6   | action_rate_l2       |    -0.01 |
+|   7   | feet_air_time        |     0.25 |
+|   8   | flat_orientation_l2  |     -2.5 |
+|   9   | dof_pos_limits       |      0.0 |
++-------+----------------------+----------+
+
+[INFO] Curriculum Manager:  <CurriculumManager> contains 0 active terms.
++----------------------+
+| Active Curriculum Terms |
++-----------+----------+
+|   Index   | Name     |
++-----------+----------+
++-----------+----------+
+
+[INFO]: Completed setting up the environment...
+--------------------------------------------------------------------------------
+Resolved observation sets: 
+	 policy :  ['policy']
+	 critic :  ['policy']
+--------------------------------------------------------------------------------
+Actor MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=12, bias=True)
+)
+Critic MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=1, bias=True)
+)
+[INFO]: Loading model checkpoint from: /isaac-sim/workplace/HiSAF/hisaf/logs/rsl_rl/hisaf_go2_flat_locomotion_basic/hisaf_resume_from_locomotion_2ms_best_model29600_for_3ms/model_29600.pt
+################################################################################
+                    [1m Learning iteration 29600/49600 [0m                    
+
+                       Computation: 61651 steps/s (collection: 1.444s, learning 0.151s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.0261
+               Mean surrogate loss: 0.0008
+                 Mean entropy loss: 6.5821
+                       Mean reward: 0.07
+               Mean episode length: 13.08
+Episode_Reward/track_lin_vel_xy_exp: 0.0045
+Episode_Reward/track_ang_vel_z_exp: 0.0077
+       Episode_Reward/lin_vel_z_l2: -0.0011
+      Episode_Reward/ang_vel_xy_l2: -0.0012
+     Episode_Reward/dof_torques_l2: -0.0015
+         Episode_Reward/dof_acc_l2: -0.0024
+     Episode_Reward/action_rate_l2: -0.0015
+      Episode_Reward/feet_air_time: -0.0006
+Episode_Reward/flat_orientation_l2: -0.0002
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0280
+Metrics/base_velocity/error_vel_yaw: 0.0044
+      Episode_Termination/time_out: 0.0107
+  Episode_Termination/base_contact: 0.0000
+--------------------------------------------------------------------------------
+                   Total timesteps: 98304
+                    Iteration time: 1.59s
+                      Time elapsed: 00:00:01
+                               ETA: 08:51:30
+
+Could not find git repository in /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/__init__.py. Skipping.
+Could not find git repository in /tmp/tmp5nlrho0o_hisaf_rsl_train.py. Skipping.
+################################################################################
+                    [1m Learning iteration 29601/49600 [0m                    
+
+                       Computation: 165202 steps/s (collection: 0.540s, learning 0.055s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.0262
+               Mean surrogate loss: -0.0030
+                 Mean entropy loss: 6.5954
+                       Mean reward: 0.49
+               Mean episode length: 37.21
+Episode_Reward/track_lin_vel_xy_exp: 0.0288
+Episode_Reward/track_ang_vel_z_exp: 0.0230
+       Episode_Reward/lin_vel_z_l2: -0.0025
+      Episode_Reward/ang_vel_xy_l2: -0.0043
+     Episode_Reward/dof_torques_l2: -0.0041
+         Episode_Reward/dof_acc_l2: -0.0057
+     Episode_Reward/action_rate_l2: -0.0041
+      Episode_Reward/feet_air_time: -0.0018
+Episode_Reward/flat_orientation_l2: -0.0020
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0458
+Metrics/base_velocity/error_vel_yaw: 0.0152
+      Episode_Termination/time_out: 0.0321
+  Episode_Termination/base_contact: 0.0001
+--------------------------------------------------------------------------------
+                   Total timesteps: 196608
+                    Iteration time: 0.60s
+                      Time elapsed: 00:00:02
+                               ETA: 06:04:54
+
+################################################################################
+                    [1m Learning iteration 29602/49600 [0m                    
+
+                       Computation: 155258 steps/s (collection: 0.567s, learning 0.066s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.0164
+               Mean surrogate loss: -0.0001
+                 Mean entropy loss: 6.6232
+                       Mean reward: 0.77
+               Mean episode length: 58.55
+Episode_Reward/track_lin_vel_xy_exp: 0.0500
+Episode_Reward/track_ang_vel_z_exp: 0.0379
+       Episode_Reward/lin_vel_z_l2: -0.0046
+      Episode_Reward/ang_vel_xy_l2: -0.0094
+     Episode_Reward/dof_torques_l2: -0.0071
+         Episode_Reward/dof_acc_l2: -0.0104
+     Episode_Reward/action_rate_l2: -0.0080
+      Episode_Reward/feet_air_time: -0.0029
+Episode_Reward/flat_orientation_l2: -0.0049
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0823
+Metrics/base_velocity/error_vel_yaw: 0.0262
+      Episode_Termination/time_out: 0.0558
+  Episode_Termination/base_contact: 0.0020
+--------------------------------------------------------------------------------
+                   Total timesteps: 294912
+                    Iteration time: 0.63s
+                      Time elapsed: 00:00:02
+                               ETA: 05:13:36
+
+################################################################################
+                    [1m Learning iteration 29603/49600 [0m                    
+
+                       Computation: 156407 steps/s (collection: 0.574s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.1404
+               Mean surrogate loss: -0.0023
+                 Mean entropy loss: 6.6345
+                       Mean reward: 2.06
+               Mean episode length: 85.36
+Episode_Reward/track_lin_vel_xy_exp: 0.0909
+Episode_Reward/track_ang_vel_z_exp: 0.0551
+       Episode_Reward/lin_vel_z_l2: -0.0038
+      Episode_Reward/ang_vel_xy_l2: -0.0077
+     Episode_Reward/dof_torques_l2: -0.0089
+         Episode_Reward/dof_acc_l2: -0.0108
+     Episode_Reward/action_rate_l2: -0.0081
+      Episode_Reward/feet_air_time: -0.0041
+Episode_Reward/flat_orientation_l2: -0.0027
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0688
+Metrics/base_velocity/error_vel_yaw: 0.0270
+      Episode_Termination/time_out: 0.0769
+  Episode_Termination/base_contact: 0.0033
+--------------------------------------------------------------------------------
+                   Total timesteps: 393216
+                    Iteration time: 0.63s
+                      Time elapsed: 00:00:03
+                               ETA: 04:47:33
+
+################################################################################
+                    [1m Learning iteration 29604/49600 [0m                    
+
+                       Computation: 161748 steps/s (collection: 0.554s, learning 0.053s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.2301
+               Mean surrogate loss: 0.0079
+                 Mean entropy loss: 6.6412
+                       Mean reward: 2.50
+               Mean episode length: 110.88
+Episode_Reward/track_lin_vel_xy_exp: 0.1202
+Episode_Reward/track_ang_vel_z_exp: 0.0695
+       Episode_Reward/lin_vel_z_l2: -0.0078
+      Episode_Reward/ang_vel_xy_l2: -0.0142
+     Episode_Reward/dof_torques_l2: -0.0119
+         Episode_Reward/dof_acc_l2: -0.0145
+     Episode_Reward/action_rate_l2: -0.0158
+      Episode_Reward/feet_air_time: -0.0048
+Episode_Reward/flat_orientation_l2: -0.0072
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0893
+Metrics/base_velocity/error_vel_yaw: 0.0419
+      Episode_Termination/time_out: 0.1025
+  Episode_Termination/base_contact: 0.0052
+--------------------------------------------------------------------------------
+                   Total timesteps: 491520
+                    Iteration time: 0.61s
+                      Time elapsed: 00:00:04
+                               ETA: 04:30:32
+
+################################################################################
+                    [1m Learning iteration 29605/49600 [0m                    
+
+                       Computation: 162185 steps/s (collection: 0.548s, learning 0.058s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.3308
+               Mean surrogate loss: 0.0161
+                 Mean entropy loss: 6.6472
+                       Mean reward: 3.02
+               Mean episode length: 132.99
+Episode_Reward/track_lin_vel_xy_exp: 0.1570
+Episode_Reward/track_ang_vel_z_exp: 0.0862
+       Episode_Reward/lin_vel_z_l2: -0.0073
+      Episode_Reward/ang_vel_xy_l2: -0.0147
+     Episode_Reward/dof_torques_l2: -0.0136
+         Episode_Reward/dof_acc_l2: -0.0159
+     Episode_Reward/action_rate_l2: -0.0185
+      Episode_Reward/feet_air_time: -0.0055
+Episode_Reward/flat_orientation_l2: -0.0049
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0853
+Metrics/base_velocity/error_vel_yaw: 0.0459
+      Episode_Termination/time_out: 0.1288
+  Episode_Termination/base_contact: 0.0071
+--------------------------------------------------------------------------------
+                   Total timesteps: 589824
+                    Iteration time: 0.61s
+                      Time elapsed: 00:00:04
+                               ETA: 04:19:06
+
+################################################################################
+                    [1m Learning iteration 29606/49600 [0m                    
+
+                       Computation: 182083 steps/s (collection: 0.487s, learning 0.053s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.4734
+               Mean surrogate loss: 0.0059
+                 Mean entropy loss: 6.6528
+                       Mean reward: 4.12
+               Mean episode length: 157.88
+Episode_Reward/track_lin_vel_xy_exp: 0.1883
+Episode_Reward/track_ang_vel_z_exp: 0.1026
+       Episode_Reward/lin_vel_z_l2: -0.0064
+      Episode_Reward/ang_vel_xy_l2: -0.0139
+     Episode_Reward/dof_torques_l2: -0.0156
+         Episode_Reward/dof_acc_l2: -0.0174
+     Episode_Reward/action_rate_l2: -0.0214
+      Episode_Reward/feet_air_time: -0.0062
+Episode_Reward/flat_orientation_l2: -0.0038
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0894
+Metrics/base_velocity/error_vel_yaw: 0.0502
+      Episode_Termination/time_out: 0.1533
+  Episode_Termination/base_contact: 0.0085
+--------------------------------------------------------------------------------
+                   Total timesteps: 688128
+                    Iteration time: 0.54s
+                      Time elapsed: 00:00:05
+                               ETA: 04:07:46
+
+################################################################################
+                    [1m Learning iteration 29607/49600 [0m                    
+
+                       Computation: 178608 steps/s (collection: 0.496s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 1.3534
+               Mean surrogate loss: 0.0085
+                 Mean entropy loss: 6.6548
+                       Mean reward: 3.73
+               Mean episode length: 180.49
+Episode_Reward/track_lin_vel_xy_exp: 0.2247
+Episode_Reward/track_ang_vel_z_exp: 0.1190
+       Episode_Reward/lin_vel_z_l2: -0.0061
+      Episode_Reward/ang_vel_xy_l2: -0.0142
+     Episode_Reward/dof_torques_l2: -0.0179
+         Episode_Reward/dof_acc_l2: -0.0202
+     Episode_Reward/action_rate_l2: -0.0577
+      Episode_Reward/feet_air_time: -0.0074
+Episode_Reward/flat_orientation_l2: -0.0045
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.0928
+Metrics/base_velocity/error_vel_yaw: 0.0566
+      Episode_Termination/time_out: 0.1832
+  Episode_Termination/base_contact: 0.0095
+--------------------------------------------------------------------------------
+                   Total timesteps: 786432
+                    Iteration time: 0.55s
+                      Time elapsed: 00:00:05
+                               ETA: 03:59:43
+
+################################################################################
+                    [1m Learning iteration 29608/49600 [0m                    
+
+                       Computation: 166789 steps/s (collection: 0.534s, learning 0.055s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 1.1998
+               Mean surrogate loss: 0.0089
+                 Mean entropy loss: 6.6558
+                       Mean reward: 4.38
+               Mean episode length: 203.03
+Episode_Reward/track_lin_vel_xy_exp: 0.2577
+Episode_Reward/track_ang_vel_z_exp: 0.1338
+       Episode_Reward/lin_vel_z_l2: -0.0087
+      Episode_Reward/ang_vel_xy_l2: -0.0196
+     Episode_Reward/dof_torques_l2: -0.0205
+         Episode_Reward/dof_acc_l2: -0.0222
+     Episode_Reward/action_rate_l2: -0.1088
+      Episode_Reward/feet_air_time: -0.0077
+Episode_Reward/flat_orientation_l2: -0.0066
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1037
+Metrics/base_velocity/error_vel_yaw: 0.0688
+      Episode_Termination/time_out: 0.2080
+  Episode_Termination/base_contact: 0.0105
+--------------------------------------------------------------------------------
+                   Total timesteps: 884736
+                    Iteration time: 0.59s
+                      Time elapsed: 00:00:06
+                               ETA: 03:54:53
+
+################################################################################
+                    [1m Learning iteration 29609/49600 [0m                    
+
+                       Computation: 169814 steps/s (collection: 0.518s, learning 0.061s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 0.1444
+               Mean surrogate loss: 0.0029
+                 Mean entropy loss: 6.6581
+                       Mean reward: 6.68
+               Mean episode length: 228.17
+Episode_Reward/track_lin_vel_xy_exp: 0.2879
+Episode_Reward/track_ang_vel_z_exp: 0.1506
+       Episode_Reward/lin_vel_z_l2: -0.0085
+      Episode_Reward/ang_vel_xy_l2: -0.0177
+     Episode_Reward/dof_torques_l2: -0.0210
+         Episode_Reward/dof_acc_l2: -0.0244
+     Episode_Reward/action_rate_l2: -0.0229
+      Episode_Reward/feet_air_time: -0.0083
+Episode_Reward/flat_orientation_l2: -0.0043
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1050
+Metrics/base_velocity/error_vel_yaw: 0.0709
+      Episode_Termination/time_out: 0.2305
+  Episode_Termination/base_contact: 0.0115
+--------------------------------------------------------------------------------
+                   Total timesteps: 983040
+                    Iteration time: 0.58s
+                      Time elapsed: 00:00:06
+                               ETA: 03:50:41
+
+################################################################################
+                    [1m Learning iteration 29610/49600 [0m                    
+
+                       Computation: 156743 steps/s (collection: 0.573s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 5.4427
+               Mean surrogate loss: -0.0021
+                 Mean entropy loss: 6.6612
+                       Mean reward: 7.17
+               Mean episode length: 248.93
+Episode_Reward/track_lin_vel_xy_exp: 0.3177
+Episode_Reward/track_ang_vel_z_exp: 0.1643
+       Episode_Reward/lin_vel_z_l2: -0.0084
+      Episode_Reward/ang_vel_xy_l2: -0.0193
+     Episode_Reward/dof_torques_l2: -0.0244
+         Episode_Reward/dof_acc_l2: -0.0290
+     Episode_Reward/action_rate_l2: -0.0346
+      Episode_Reward/feet_air_time: -0.0093
+Episode_Reward/flat_orientation_l2: -0.0047
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1136
+Metrics/base_velocity/error_vel_yaw: 0.0769
+      Episode_Termination/time_out: 0.2536
+  Episode_Termination/base_contact: 0.0122
+--------------------------------------------------------------------------------
+                   Total timesteps: 1081344
+                    Iteration time: 0.63s
+                      Time elapsed: 00:00:07
+                               ETA: 03:48:41
+
+################################################################################
+                    [1m Learning iteration 29611/49600 [0m                    
+
+                       Computation: 173129 steps/s (collection: 0.514s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 18270.1221
+               Mean surrogate loss: -0.0012
+                 Mean entropy loss: 6.6629
+                       Mean reward: 7.93
+               Mean episode length: 272.59
+Episode_Reward/track_lin_vel_xy_exp: 0.3586
+Episode_Reward/track_ang_vel_z_exp: 0.1809
+       Episode_Reward/lin_vel_z_l2: -0.0079
+      Episode_Reward/ang_vel_xy_l2: -0.0196
+     Episode_Reward/dof_torques_l2: -0.0250
+         Episode_Reward/dof_acc_l2: -0.0282
+     Episode_Reward/action_rate_l2: -0.0333
+      Episode_Reward/feet_air_time: -0.0092
+Episode_Reward/flat_orientation_l2: -0.0047
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1074
+Metrics/base_velocity/error_vel_yaw: 0.0843
+      Episode_Termination/time_out: 0.2773
+  Episode_Termination/base_contact: 0.0129
+--------------------------------------------------------------------------------
+                   Total timesteps: 1179648
+                    Iteration time: 0.57s
+                      Time elapsed: 00:00:08
+                               ETA: 03:45:23
+
+################################################################################
+                    [1m Learning iteration 29612/49600 [0m                    
+
+                       Computation: 175146 steps/s (collection: 0.506s, learning 0.056s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 321870738.4000
+               Mean surrogate loss: -0.0029
+                 Mean entropy loss: 6.6637
+                       Mean reward: -238.02
+               Mean episode length: 299.28
+Episode_Reward/track_lin_vel_xy_exp: 0.3932
+Episode_Reward/track_ang_vel_z_exp: 0.1981
+       Episode_Reward/lin_vel_z_l2: -0.0077
+      Episode_Reward/ang_vel_xy_l2: -0.0217
+     Episode_Reward/dof_torques_l2: -0.0300
+         Episode_Reward/dof_acc_l2: -0.0299
+     Episode_Reward/action_rate_l2: -12.8956
+      Episode_Reward/feet_air_time: -0.0099
+Episode_Reward/flat_orientation_l2: -0.0072
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1321
+Metrics/base_velocity/error_vel_yaw: 0.0939
+      Episode_Termination/time_out: 0.2994
+  Episode_Termination/base_contact: 0.0135
+--------------------------------------------------------------------------------
+                   Total timesteps: 1277952
+                    Iteration time: 0.56s
+                      Time elapsed: 00:00:08
+                               ETA: 03:42:25
+
+################################################################################
+                    [1m Learning iteration 29613/49600 [0m                    
+
+                       Computation: 165297 steps/s (collection: 0.539s, learning 0.056s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 6929138765004.7998
+               Mean surrogate loss: -0.0028
+                 Mean entropy loss: 6.6656
+                       Mean reward: 9.82
+               Mean episode length: 322.75
+Episode_Reward/track_lin_vel_xy_exp: 0.4271
+Episode_Reward/track_ang_vel_z_exp: 0.2132
+       Episode_Reward/lin_vel_z_l2: -0.0094
+      Episode_Reward/ang_vel_xy_l2: -0.0233
+     Episode_Reward/dof_torques_l2: -0.0295
+         Episode_Reward/dof_acc_l2: -0.0329
+     Episode_Reward/action_rate_l2: -0.0275
+      Episode_Reward/feet_air_time: -0.0118
+Episode_Reward/flat_orientation_l2: -0.0055
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1258
+Metrics/base_velocity/error_vel_yaw: 0.1034
+      Episode_Termination/time_out: 0.3213
+  Episode_Termination/base_contact: 0.0140
+--------------------------------------------------------------------------------
+                   Total timesteps: 1376256
+                    Iteration time: 0.59s
+                      Time elapsed: 00:00:09
+                               ETA: 03:40:40
+
+################################################################################
+                    [1m Learning iteration 29614/49600 [0m                    
+
+                       Computation: 162391 steps/s (collection: 0.552s, learning 0.053s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 147359971443474432.0000
+               Mean surrogate loss: -0.0029
+                 Mean entropy loss: 6.6729
+                       Mean reward: 10.70
+               Mean episode length: 348.12
+Episode_Reward/track_lin_vel_xy_exp: 0.4651
+Episode_Reward/track_ang_vel_z_exp: 0.2294
+       Episode_Reward/lin_vel_z_l2: -0.0088
+      Episode_Reward/ang_vel_xy_l2: -0.0245
+     Episode_Reward/dof_torques_l2: -0.0313
+         Episode_Reward/dof_acc_l2: -0.0339
+     Episode_Reward/action_rate_l2: -0.0361
+      Episode_Reward/feet_air_time: -0.0119
+Episode_Reward/flat_orientation_l2: -0.0048
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1158
+Metrics/base_velocity/error_vel_yaw: 0.1067
+      Episode_Termination/time_out: 0.3443
+  Episode_Termination/base_contact: 0.0143
+--------------------------------------------------------------------------------
+                   Total timesteps: 1474560
+                    Iteration time: 0.61s
+                      Time elapsed: 00:00:09
+                               ETA: 03:39:24
+
+################################################################################
+                    [1m Learning iteration 29615/49600 [0m                    
+
+                       Computation: 172099 steps/s (collection: 0.515s, learning 0.056s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 3210502352908719226880.0000
+               Mean surrogate loss: -0.0029
+                 Mean entropy loss: 6.6804
+                       Mean reward: 11.96
+               Mean episode length: 369.64
+Episode_Reward/track_lin_vel_xy_exp: 0.5074
+Episode_Reward/track_ang_vel_z_exp: 0.2466
+       Episode_Reward/lin_vel_z_l2: -0.0075
+      Episode_Reward/ang_vel_xy_l2: -0.0236
+     Episode_Reward/dof_torques_l2: -0.0329
+         Episode_Reward/dof_acc_l2: -0.0360
+     Episode_Reward/action_rate_l2: -0.0299
+      Episode_Reward/feet_air_time: -0.0127
+Episode_Reward/flat_orientation_l2: -0.0038
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1101
+Metrics/base_velocity/error_vel_yaw: 0.1094
+      Episode_Termination/time_out: 0.3686
+  Episode_Termination/base_contact: 0.0145
+--------------------------------------------------------------------------------
+                   Total timesteps: 1572864
+                    Iteration time: 0.57s
+                      Time elapsed: 00:00:10
+                               ETA: 03:37:34
+
+################################################################################
+                    [1m Learning iteration 29616/49600 [0m                    
+
+                       Computation: 157391 steps/s (collection: 0.555s, learning 0.070s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 69386979346793186340110336.0000
+               Mean surrogate loss: -0.0029
+                 Mean entropy loss: 6.6858
+                       Mean reward: 12.13
+               Mean episode length: 390.69
+Episode_Reward/track_lin_vel_xy_exp: 0.5238
+Episode_Reward/track_ang_vel_z_exp: 0.2585
+       Episode_Reward/lin_vel_z_l2: -0.0100
+      Episode_Reward/ang_vel_xy_l2: -0.0270
+     Episode_Reward/dof_torques_l2: -0.0380
+         Episode_Reward/dof_acc_l2: -0.0428
+     Episode_Reward/action_rate_l2: -0.0340
+      Episode_Reward/feet_air_time: -0.0138
+Episode_Reward/flat_orientation_l2: -0.0059
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1422
+Metrics/base_velocity/error_vel_yaw: 0.1216
+      Episode_Termination/time_out: 0.3911
+  Episode_Termination/base_contact: 0.0147
+--------------------------------------------------------------------------------
+                   Total timesteps: 1671168
+                    Iteration time: 0.62s
+                      Time elapsed: 00:00:11
+                               ETA: 03:36:59
+
+################################################################################
+                    [1m Learning iteration 29617/49600 [0m                    
+
+                       Computation: 173825 steps/s (collection: 0.513s, learning 0.053s)
+             Mean action noise std: 0.43
+          Mean value_function loss: 1502117966159834502736214228992.0000
+               Mean surrogate loss: -0.0030
+                 Mean entropy loss: 6.6871
+                       Mean reward: 13.39
+               Mean episode length: 419.06
+Episode_Reward/track_lin_vel_xy_exp: 0.5720
+Episode_Reward/track_ang_vel_z_exp: 0.2788
+       Episode_Reward/lin_vel_z_l2: -0.0095
+      Episode_Reward/ang_vel_xy_l2: -0.0278
+     Episode_Reward/dof_torques_l2: -0.0381
+         Episode_Reward/dof_acc_l2: -0.0399
+     Episode_Reward/action_rate_l2: -0.0345
+      Episode_Reward/feet_air_time: -0.0135
+Episode_Reward/flat_orientation_l2: -0.0048
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1255
+Metrics/base_velocity/error_vel_yaw: 0.1248
+      Episode_Termination/time_out: 0.4125
+  Episode_Termination/base_contact: 0.0149
+--------------------------------------------------------------------------------
+                   Total timesteps: 1769472
+                    Iteration time: 0.57s
+                      Time elapsed: 00:00:11
+                               ETA: 03:35:23
+
+################################################################################
+                    [1m Learning iteration 29618/49600 [0m                    
+
+                       Computation: 163627 steps/s (collection: 0.547s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: inf
+               Mean surrogate loss: 0.0000
+                 Mean entropy loss: 6.6873
+                       Mean reward: 13.66
+               Mean episode length: 438.21
+Episode_Reward/track_lin_vel_xy_exp: 0.6046
+Episode_Reward/track_ang_vel_z_exp: 0.2917
+       Episode_Reward/lin_vel_z_l2: -0.0099
+      Episode_Reward/ang_vel_xy_l2: -0.0298
+     Episode_Reward/dof_torques_l2: -0.0386
+         Episode_Reward/dof_acc_l2: -0.0409
+     Episode_Reward/action_rate_l2: -0.0601
+      Episode_Reward/feet_air_time: -0.0140
+Episode_Reward/flat_orientation_l2: -0.0061
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1234
+Metrics/base_velocity/error_vel_yaw: 0.1324
+      Episode_Termination/time_out: 0.4353
+  Episode_Termination/base_contact: 0.0151
+--------------------------------------------------------------------------------
+                   Total timesteps: 1867776
+                    Iteration time: 0.60s
+                      Time elapsed: 00:00:12
+                               ETA: 03:34:34
+
+################################################################################
+                    [1m Learning iteration 29619/49600 [0m                    
+
+                       Computation: 160051 steps/s (collection: 0.553s, learning 0.062s)
+             Mean action noise std: 0.43
+          Mean value_function loss: inf
+               Mean surrogate loss: 0.0000
+                 Mean entropy loss: 6.6874
+                       Mean reward: 15.66
+               Mean episode length: 469.96
+Episode_Reward/track_lin_vel_xy_exp: 0.6467
+Episode_Reward/track_ang_vel_z_exp: 0.3119
+       Episode_Reward/lin_vel_z_l2: -0.0091
+      Episode_Reward/ang_vel_xy_l2: -0.0307
+     Episode_Reward/dof_torques_l2: -0.0416
+         Episode_Reward/dof_acc_l2: -0.0465
+     Episode_Reward/action_rate_l2: -0.0379
+      Episode_Reward/feet_air_time: -0.0158
+Episode_Reward/flat_orientation_l2: -0.0047
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1299
+Metrics/base_velocity/error_vel_yaw: 0.1369
+      Episode_Termination/time_out: 0.4587
+  Episode_Termination/base_contact: 0.0154
+--------------------------------------------------------------------------------
+                   Total timesteps: 1966080
+                    Iteration time: 0.61s
+                      Time elapsed: 00:00:12
+                               ETA: 03:34:04
+
+################################################################################
+                    [1m Learning iteration 29620/49600 [0m                    
+
+                       Computation: 175343 steps/s (collection: 0.507s, learning 0.054s)
+             Mean action noise std: 0.43
+          Mean value_function loss: inf
+               Mean surrogate loss: 0.0000
+                 Mean entropy loss: 6.6874
+                       Mean reward: 13.21
+               Mean episode length: 487.85
+Episode_Reward/track_lin_vel_xy_exp: 0.6356
+Episode_Reward/track_ang_vel_z_exp: 0.3191
+       Episode_Reward/lin_vel_z_l2: -0.0175
+      Episode_Reward/ang_vel_xy_l2: -0.0385
+     Episode_Reward/dof_torques_l2: -0.0475
+         Episode_Reward/dof_acc_l2: -0.0538
+     Episode_Reward/action_rate_l2: -0.5066
+      Episode_Reward/feet_air_time: -0.0167
+Episode_Reward/flat_orientation_l2: -0.0110
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.2073
+Metrics/base_velocity/error_vel_yaw: 0.1635
+      Episode_Termination/time_out: 0.4830
+  Episode_Termination/base_contact: 0.0157
+--------------------------------------------------------------------------------
+                   Total timesteps: 2064384
+                    Iteration time: 0.56s
+                      Time elapsed: 00:00:13
+                               ETA: 03:32:45
+
+################################################################################
+                    [1m Learning iteration 29621/49600 [0m                    
+
+                       Computation: 177417 steps/s (collection: 0.501s, learning 0.053s)
+             Mean action noise std: 0.43
+          Mean value_function loss: inf
+               Mean surrogate loss: 0.0000
+                 Mean entropy loss: 6.6874
+                       Mean reward: -16610.68
+               Mean episode length: 509.35
+Episode_Reward/track_lin_vel_xy_exp: 0.6773
+Episode_Reward/track_ang_vel_z_exp: 0.3356
+       Episode_Reward/lin_vel_z_l2: -0.0117
+      Episode_Reward/ang_vel_xy_l2: -0.0355
+     Episode_Reward/dof_torques_l2: -0.0468
+         Episode_Reward/dof_acc_l2: -0.0511
+     Episode_Reward/action_rate_l2: -692.8259
+      Episode_Reward/feet_air_time: -0.0165
+Episode_Reward/flat_orientation_l2: -0.0075
+     Episode_Reward/dof_pos_limits: 0.0000
+Metrics/base_velocity/error_vel_xy: 0.1983
+Metrics/base_velocity/error_vel_yaw: 0.1510
+      Episode_Termination/time_out: 0.5041
+  Episode_Termination/base_contact: 0.0167
+--------------------------------------------------------------------------------
+                   Total timesteps: 2162688
+                    Iteration time: 0.55s
+                      Time elapsed: 00:00:13
+                               ETA: 03:31:27
+
+Error executing job with overrides: []
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/utils/hydra.py", line 100, in hydra_main
+    func(env_cfg, agent_cfg, *args, **kwargs)
+  File "/tmp/tmp5nlrho0o_hisaf_rsl_train.py", line 219, in main
+    runner.learn(num_learning_iterations=agent_cfg.max_iterations, init_at_random_ep_len=True)
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/runners/on_policy_runner.py", line 148, in learn
+    loss_dict = self.alg.update()
+                ^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/algorithms/ppo.py", line 250, in update
+    self.policy.act(obs_batch, masks=masks_batch, hidden_state=hidden_states_batch[0])
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/modules/actor_critic.py", line 152, in act
+    return self.distribution.sample()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/torch/distributions/normal.py", line 74, in sample
+    return torch.normal(self.loc.expand(shape), self.scale.expand(shape))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: normal expects all elements of std >= 0.0
+
+Set the environment variable HYDRA_FULL_ERROR=1 for a complete stack trace.
+Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
+[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260623_213026.log
+2026-06-23T13:30:26Z [60ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
+2026-06-23T13:30:26Z [278ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
+2026-06-23T13:30:26Z [407ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
+2026-06-23T13:30:26Z [413ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
+2026-06-23T13:30:28Z [2,184ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+2026-06-23T13:30:28Z [2,184ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 550.107.02    | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|---------------------------------------------------------------------------------------------|
+| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
+|     |                                  |        |     |            | 2204      | afcb5f3e.. |
+|     |                                  |        |     |            | 1         |            |
+|---------------------------------------------------------------------------------------------|
+| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
+|     |                                  |        |     |            | 4680      | 86808046.. |
+|     |                                  |        |     |            | 0         |            |
+|=============================================================================================|
+| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-124-generic
+| Processor: 12th Gen Intel(R) Core(TM) i7-12700
+| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
+| Available Cores:  20 
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 39850 | Free Memory: 36171
+| Total Page/Swap (MB): 2047 | Free Page/Swap: 2046
+|---------------------------------------------------------------------------------------------|
+2026-06-23T13:30:28Z [2,276ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.
+2026-06-23T13:30:38Z [12,579ms] [Warning] [omni.physx.fabric.plugin] FabricManager::initializePointInstancer mismatched prototypes on point instancer: /Visuals/Command/velocity_goal.
+2026-06-23T13:30:38Z [12,579ms] [Warning] [omni.physx.fabric.plugin] FabricManager::initializePointInstancer mismatched prototypes on point instancer: /Visuals/Command/velocity_current.
+2026-06-23T13:30:53Z [27,430ms] [Warning] [omni.physx.plugin] USD stage detach not called, holding a loose ptr to a stage!
+2026-06-23T13:30:54Z [27,990ms] [Warning] [carb] Recursive unloadAllPlugins() detected!

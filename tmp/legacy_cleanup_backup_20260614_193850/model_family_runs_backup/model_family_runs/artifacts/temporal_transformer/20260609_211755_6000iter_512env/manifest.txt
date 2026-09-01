@@ -1,0 +1,13 @@
+MODEL_TYPE=temporal_transformer
+NUM_ENVS=512
+ITERATIONS=6000
+STATUS=0
+START_TIME=2026-06-10T00:22:34+08:00
+END_TIME=2026-06-10T02:13:39+08:00
+LOG=tmp/model_family_runs/logs/train_temporal_transformer_6000iter_512env_20260609_211755.log
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-10_00-22-37_ppo_torch
+RUN_NAME=2026-06-10_00-22-37_ppo_torch
+BEST_CKPT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-10_00-22-37_ppo_torch/checkpoints/best_agent.pt
+ARTIFACT_DIR=tmp/model_family_runs/artifacts/temporal_transformer/20260609_211755_6000iter_512env
+TENSORBOARD_SCALARS=tmp/model_family_runs/artifacts/temporal_transformer/20260609_211755_6000iter_512env/tensorboard_scalars/all_scalars_long.csv
+FINAL_SCALARS=tmp/model_family_runs/artifacts/temporal_transformer/20260609_211755_6000iter_512env/tensorboard_scalars/final_scalar_values.csv

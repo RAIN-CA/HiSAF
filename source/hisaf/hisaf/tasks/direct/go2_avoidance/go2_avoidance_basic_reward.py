@@ -260,8 +260,13 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
     is_static_danger_start = env.scenario_ids == 6
     prev_dist_to_obstacle = torch.norm((env.obstacle_pos_w - prev_root_pos)[:, :2], dim=-1)
     obstacle_dist_delta = dist_to_obstacle - prev_dist_to_obstacle
+    # Optionally extend backward-escape shaping (originally scenario-6 only) to dynamic
+    # obstacles closing on the path from the front. Gated by a cfg flag so the default
+    # reward (flag False) is byte-for-byte unchanged.
+    _dyn_backward = bool(getattr(cfg, "reward_dynamic_backward_escape_enabled", False))
+    _dyn_escape_gate = (front_state & (dist_to_obstacle < float(cfg.static_danger_escape_radius))) if _dyn_backward else torch.zeros_like(is_static_danger_start)
     in_static_escape_zone = (
-        is_static_danger_start
+        (is_static_danger_start | _dyn_escape_gate)
         & env.obstacle_active
         & (dist_to_obstacle < float(cfg.static_danger_escape_radius))
         & (~reached_goal)
@@ -377,9 +382,62 @@ def compute_basic_abs_reward(env) -> torch.Tensor:
     algo_high_risk_penalty = risk_state.float() * selected_high_risk_side.float() * torch.clamp(risk_diff, 0.0, 1.0)
     algo_risk_difference_reward = risk_state.float() * torch.clamp(risk_diff, 0.0, 1.0)
 
+    # --- Danger-gated progress decay (cfg-flagged; default off = unchanged) ------
+    # In-danger the dense progress/goal drive is scaled down so avoidance terms can
+    # dominate; outside danger it returns to full strength (anti-conservatism guard).
+    if bool(getattr(cfg, "reward_danger_progress_decay_enabled", False)):
+        _decay = float(getattr(cfg, "reward_danger_progress_decay", 0.75))
+        # Danger by SURFACE distance, not centre distance: subtract the obstacle's
+        # physical radius and the robot's collision radius so that touching the surface
+        # (surface_dist~=0) yields danger=1. Using centre distance let danger cap at
+        # ~0.675 at contact, so grazing stayed "cheap" and the robot hugged obstacles.
+        _obs_r = float(getattr(cfg, "obstacle_physical_radius", 0.35))
+        _rob_r = float(getattr(cfg, "robot_collision_radius", 0.30))
+        # Moving-obstacle danger: reaches danger_reach_moving (0.5 m) out from the
+        # obstacle SURFACE. surface_dist=0 -> danger=1, decays to 0 at 0.5 m gap.
+        _reach_mov = float(getattr(cfg, "danger_reach_moving", 0.5))
+        _surface_dist = dist_to_obstacle - _obs_r - _rob_r
+        # RELAXED gate: the old front_state gate almost never fired (danger ~0.001), so
+        # the robot never slowed near obstacles. Gate instead on "obstacle considered
+        # and not behind us (along_goal>0)" so any nearby obstacle ahead -- moving,
+        # stopped (scenario 15), or static -- triggers danger when physically close.
+        _danger_gate = obstacle_considered & (obstacle_along_goal > 0.0)
+        _danger_mov = _danger_gate.float() * torch.clamp(
+            (_reach_mov - _surface_dist) / max(_reach_mov, 1.0e-6),
+            min=0.0, max=1.0,
+        )
+        # Distractor danger: small 0.1 m reach, capped low; only active cylinders.
+        _danger_dis = torch.zeros_like(_danger_mov)
+        if bool(getattr(cfg, "distractor_enabled", False)) and hasattr(env, "distractor_pos_w"):
+            _dis_r = float(getattr(cfg, "distractor_physical_radius", 0.30))
+            _reach_dis = float(getattr(cfg, "danger_reach_distractor", 0.1))
+            _cap_dis = float(getattr(cfg, "danger_distractor_cap", 0.3))
+            _rob_xy = root_pos[:, :2].unsqueeze(1)
+            _dis_xy = env.distractor_pos_w[:, :, :2]
+            _dis_center_dist = torch.norm(_dis_xy - _rob_xy, dim=-1)
+            _dis_surface = _dis_center_dist - _dis_r - _rob_r
+            _dis_score = torch.clamp(
+                (_reach_dis - _dis_surface) / max(_reach_dis, 1.0e-6),
+                min=0.0, max=1.0,
+            )
+            _dis_score = _dis_score * env.distractor_active.float()
+            _danger_dis = _cap_dis * _dis_score.max(dim=1).values
+        _danger = torch.maximum(_danger_mov, _danger_dis)
+        _progress_scale = 1.0 - _danger * _decay
+        env._log_danger_mov_mean = _danger_mov.mean()
+        env._log_danger_dis_mean = _danger_dis.mean()
+        env._log_danger_mean = _danger.mean()
+        env._log_progress_scale_mean = _progress_scale.mean()
+    else:
+        _progress_scale = torch.ones_like(progress)
+        env._log_danger_mov_mean = torch.zeros((), device=progress.device)
+        env._log_danger_dis_mean = torch.zeros((), device=progress.device)
+        env._log_danger_mean = torch.zeros((), device=progress.device)
+        env._log_progress_scale_mean = torch.ones((), device=progress.device)
+
     reward = (
-        float(cfg.reward_progress_weight) * progress
-        + float(cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+        float(cfg.reward_progress_weight) * progress * _progress_scale
+        + float(cfg.reward_goal_distance_delta_weight) * goal_dist_delta * _progress_scale
         - float(cfg.reward_goal_distance_weight) * (goal_dist / max(float(cfg.goal_x), 1.0))
         - float(cfg.reward_time_penalty)
         - float(cfg.reward_proximity_weight) * proximity_penalty

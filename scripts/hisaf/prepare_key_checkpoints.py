@@ -11,10 +11,10 @@ MODELS = [
   ("final8000", "velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env",
       "temporal_predictive_lstm_vel_token", "", [42,43,44]),          # 训了 final8000 种子后改成 [42,43,44]
   ("full", "ablation_configurable_full_8000",
-      "temporal_predictive_lstm_configurable", "configs/experiments/ablation_configurable_full.yaml", [42,43,44],
+      "temporal_predictive_lstm_configurable", "configs/experiments/ablation_configurable_full.yaml", [42,43,44,45,46,47],
       {42: "logs/skrl/hisaf_go2_avoidance_direct/2026-07-12_10-52-01_ppo_torch_ablation_configurable_full_8000"}),
   ("noroll", "ablation_no_future_rollout_8000",
-      "temporal_predictive_lstm_configurable", "configs/experiments/ablation_no_future_rollout.yaml", [42,43,44]),
+      "temporal_predictive_lstm_configurable", "configs/experiments/ablation_no_future_rollout.yaml", [42,43,44,45,46,47]),
   ("no_velocity_token", "ablation_no_velocity_token_8000",
       "temporal_predictive_lstm_configurable", "configs/experiments/ablation_no_velocity_token.yaml", [42]),
   ("no_goal_decoder", "ablation_no_goal_cross_attn_decoder_8000",

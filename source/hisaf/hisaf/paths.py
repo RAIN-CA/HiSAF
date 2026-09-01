@@ -60,7 +60,7 @@ ISAACLAB_ROOT = Path(_resolve("ISAACLAB_ROOT"))
 
 _LOCOMOTION_POLICY_REL = _resolve(
     "LOCOMOTION_POLICY_REL",
-    default="third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt",
+    default="third_party/go2_locomotion/hisaf_go2_flat_bidirectional_2ms_selfcol_norm_20260809/exported/policy.pt",
 )
 LOCOMOTION_POLICY_PATH = HISAF_ROOT / _LOCOMOTION_POLICY_REL
 

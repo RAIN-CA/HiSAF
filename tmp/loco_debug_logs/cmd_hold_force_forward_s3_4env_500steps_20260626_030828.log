@@ -1,0 +1,556 @@
+[WARN] best_agent.pt not found, fallback to latest agent_*.pt
+============================================================
+[HiSAF] Play latest 2048env predictive transformer best
+MODEL_TYPE=temporal_predictive_transformer
+SUFFIX=current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env
+SCENARIO=3
+NUM_ENVS=4
+HEADLESS=1
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env
+CHECKPOINT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+LOCO=3ms RSL-RL prior from task config
+REWARD=basic_abs
+============================================================
+============================================================
+[HiSAF] Play avoidance policy
+TIME=2026-06-26T03:08:28+08:00
+HISAF_ROOT=/home/dion/workplace/HiSAF/hisaf
+ISAACLAB_ROOT=/isaac-sim/workplace/IsaacLab
+TASK_NAME=Isaac-HiSAF-Go2-Avoidance-Direct-v0
+NUM_ENVS=4
+SCENARIO=3
+HEADLESS=1
+============================================================
+[HiSAF] Using checkpoint:
+  logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+============================================================
+[HiSAF] Launching play...
+============================================================
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[INFO] Loading experiment from directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-26_03-08-31.log[0m
+[36m======================================================================================[0m
+
+[33m03:08:31 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
+[38;20m[skrl:INFO] Seed: 42[0m
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/torch/nn/modules/transformer.py:382: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  warnings.warn(
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: Time taken for scene creation : 3.495456 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 4
+	Environment spacing   : 4.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 0.429389 seconds
+[INFO]: Completed setting up the environment...
+[HiSAF] RSL-RL ActorCritic signature: (obs: 'TensorDict', obs_groups: 'dict[str, list[str]]', num_actions: 'int', actor_obs_normalization: 'bool' = False, critic_obs_normalization: 'bool' = False, actor_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], critic_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], activation: 'str' = 'elu', init_noise_std: 'float' = 1.0, noise_std_type: 'str' = 'scalar', state_dependent_std: 'bool' = False, **kwargs: 'dict[str, Any]') -> 'None'
+[HiSAF] Trying new ActorCritic API: tensordict_vector_policy_critic
+[HiSAF]   obs=TensorDict(
+    fields={
+        critic: Tensor(shape=torch.Size([48]), device=cpu, dtype=torch.float32, is_shared=False),
+        policy: Tensor(shape=torch.Size([48]), device=cpu, dtype=torch.float32, is_shared=False)},
+    batch_size=torch.Size([]),
+    device=None,
+    is_shared=False)
+[HiSAF]   obs_groups={'policy': ['policy'], 'critic': ['critic']}
+[HiSAF] Trying new ActorCritic API: tensordict_batched_policy_critic
+[HiSAF]   obs=TensorDict(
+    fields={
+        critic: Tensor(shape=torch.Size([1, 48]), device=cpu, dtype=torch.float32, is_shared=False),
+        policy: Tensor(shape=torch.Size([1, 48]), device=cpu, dtype=torch.float32, is_shared=False)},
+    batch_size=torch.Size([1]),
+    device=None,
+    is_shared=False)
+[HiSAF]   obs_groups={'policy': ['policy'], 'critic': ['critic']}
+Actor MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=12, bias=True)
+)
+Critic MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=1, bias=True)
+)
+[HiSAF] RSL-RL load_state_dict returned bool: True
+[HiSAF] Loaded Go2 RSL-RL locomotion checkpoint: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
+[HiSAF] RSL-RL locomotion policy class: ActorCritic
+[HiSAF] locomotion adapter loaded: mode=rsl_rl_checkpoint, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
+[HiSAF] Installed Transformer Runner model patch for play
+==================================================
+Shared model (roles): ['policy', 'value']
+==================================================
+
+class SharedModel(GaussianMixin,DeterministicMixin, Model):
+    def __init__(self, observation_space, action_space, device):
+        Model.__init__(self, observation_space, action_space, device)
+        GaussianMixin.__init__(
+            self,
+            clip_actions=True,
+            clip_log_std=True,
+            min_log_std=-20.0,
+            max_log_std=2.0,
+            reduction="sum",
+            role="policy",
+        )
+        DeterministicMixin.__init__(self, clip_actions=False, role="value")
+
+        self.net_container = nn.Sequential(
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=128),
+            nn.ELU(),
+        )
+        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
+        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
+        self.value_layer = nn.LazyLinear(out_features=1)
+
+    def act(self, inputs, role):
+        if role == "policy":
+            return GaussianMixin.act(self, inputs, role)
+        elif role == "value":
+            return DeterministicMixin.act(self, inputs, role)
+    
+    def compute(self, inputs, role=""):
+        if role == "policy":
+            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+            net = self.net_container(states)
+            self._shared_output = net
+            output = self.policy_layer(net)
+            return output, self.log_std_parameter, {}
+        elif role == "value":
+            if self._shared_output is None:
+                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+                net = self.net_container(states)
+                shared_output = net
+            else:
+                shared_output = self._shared_output
+            self._shared_output = None
+            output = self.value_layer(shared_output)
+            return output, {}
+    
+--------------------------------------------------
+[HiSAF] skrl generated model keys: ['agent']
+[HiSAF] HISAF_MODEL_TYPE=temporal_predictive_transformer
+[HiSAF] Model class=HiSAFPredictiveTransformerSharedModel
+[HiSAF] Using HiSAF registry model for nested agent policy/value in play
+HiSAFPredictiveTransformerSharedModel(
+  (frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=256, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (goal_encoder): Sequential(
+    (0): Linear(in_features=2, out_features=64, bias=True)
+    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=64, out_features=64, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (bev_input_proj): Sequential(
+    (0): Linear(in_features=128, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (goal_query_proj): Sequential(
+    (0): Linear(in_features=64, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (temporal_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-1): 2 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (goal_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0-1): 2 x TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (future_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (decision_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (future_frame_head): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=256, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=256, out_features=256, bias=True)
+  )
+  (predicted_frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=256, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (current_obs_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (future_rollout_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (rollout_query_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (rollout_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (decision_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (post): Sequential(
+    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=192, out_features=192, bias=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=192, out_features=192, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (policy_layer): Linear(in_features=192, out_features=16, bias=True)
+  (value_layer): Linear(in_features=192, out_features=1, bias=True)
+)
+[INFO] Loading model checkpoint from: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+[HiSAF] HISAF_PLAY_MAX_STEPS=500
+[HiSAF][LOCO_DEBUG] HISAF_FORCE_FORWARD_COMMAND active
+[HiSAF][LOCO_DEBUG]
+  step: 0
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, 0.1791648417711258, -1.0, -1.0, 0.7940680384635925, 1.0, 1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.8447912335395813, 0.75, 0.75, -1.3014830350875854, -1.25, -1.25, -1.25]
+  root_lin_vel_b_mean: [0.0, 0.0, 0.0]
+  root_ang_vel_b_mean: [0.0, 0.0, 0.0]
+[HiSAF][LOCO_DEBUG]
+  step: 40
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -0.7471675276756287, 1.0, 0.942084789276123, -1.0, -1.0, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.6132081151008606, 1.0499999523162842, 1.2355211973190308, 0.75, -1.75, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.2175613641738892, -0.04637649655342102, -0.15777698159217834]
+  root_ang_vel_b_mean: [-0.10541960597038269, -0.23863941431045532, -0.099920354783535]
+[HiSAF][LOCO_DEBUG]
+  step: 80
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.21313999593257904, -0.2645706534385681, 0.5882225632667542, -0.30921804904937744, -0.8134198784828186, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.853285014629364, 0.7338573336601257, 1.1470556259155273, 0.922695517539978, -1.7033549547195435, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.5900938510894775, 0.01340463850647211, -0.005675971042364836]
+  root_ang_vel_b_mean: [1.2315764427185059, -0.10386790335178375, -0.40546172857284546]
+[HiSAF][LOCO_DEBUG]
+  step: 120
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.09467487037181854, -0.9377278089523315, -0.029074180871248245, -0.04670162498950958, -0.44437313079833984, 0.833746612071991, 1.0, -0.929783284664154]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8236687183380127, 0.5655680894851685, 0.9927314519882202, 0.9883245825767517, -1.611093282699585, -1.2915633916854858, -1.25, -1.7324458360671997]
+  root_lin_vel_b_mean: [1.6259685754776, 0.004757509101182222, -0.020761296153068542]
+  root_ang_vel_b_mean: [0.4441961646080017, -0.24749784171581268, -0.6035670042037964]
+[HiSAF][LOCO_DEBUG]
+  step: 160
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.40385472774505615, -1.0, -0.8468794226646423, 0.030131403356790543, 0.41287684440612793, 0.3247121572494507, 0.4930216670036316, -0.04500259459018707]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9009636640548706, 0.550000011920929, 0.7882801294326782, 1.0075328350067139, -1.3967807292938232, -1.418821930885315, -1.3767446279525757, -1.511250615119934]
+  root_lin_vel_b_mean: [1.629102349281311, -0.003924896940588951, 0.0008492721244692802]
+  root_ang_vel_b_mean: [0.0770832747220993, -0.2664390206336975, -0.5389434695243835]
+[HiSAF][LOCO_DEBUG]
+  step: 200
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.4388045072555542, -1.0, -1.0, 0.015501543879508972, 0.4608341455459595, 0.21014054119586945, 0.2654346525669098, 0.08061133325099945]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9097011089324951, 0.550000011920929, 0.75, 1.0038753747940063, -1.3847914934158325, -1.4474648237228394, -1.4336413145065308, -1.4798471927642822]
+  root_lin_vel_b_mean: [1.3783137798309326, -0.021909179165959358, 0.029501764103770256]
+  root_ang_vel_b_mean: [0.12427277117967606, -0.2606446146965027, -0.411392480134964]
+[HiSAF][LOCO_DEBUG]
+  step: 240
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.5102537274360657, -1.0, -1.0, 0.060851700603961945, 0.6352705359458923, -0.0715206041932106, -0.293758749961853, 0.3508644104003906]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9275634288787842, 0.550000011920929, 0.75, 1.015212893486023, -1.3411823511123657, -1.5178802013397217, -1.5734397172927856, -1.4122838973999023]
+  root_lin_vel_b_mean: [1.5684739351272583, 0.026724647730588913, 0.0594797246158123]
+  root_ang_vel_b_mean: [-0.003036458045244217, 0.015676353126764297, -0.29994136095046997]
+[HiSAF][LOCO_DEBUG]
+  step: 280
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.5124472975730896, -1.0, -1.0, 0.07383479177951813, 0.7258936762809753, -0.20014533400535583, -0.5993496179580688, 0.4919379949569702]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9281118512153625, 0.550000011920929, 0.75, 1.0184587240219116, -1.3185266256332397, -1.5500363111495972, -1.6498373746871948, -1.377015471458435]
+  root_lin_vel_b_mean: [0.8897581696510315, 0.0029684845358133316, -0.10093902051448822]
+  root_ang_vel_b_mean: [-0.024524882435798645, 0.2708866000175476, -0.132583349943161]
+[HiSAF][LOCO_DEBUG]
+  step: 320
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.6808356642723083, -1.0, -1.0, 0.15438048541545868, 0.9449085593223572, -0.6643673777580261, -1.0, 0.9263628721237183]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9702089428901672, 0.550000011920929, 0.75, 1.0385950803756714, -1.2637728452682495, -1.666091799736023, -1.75, -1.268409252166748]
+  root_lin_vel_b_mean: [1.4031131267547607, 0.027875181287527084, 0.06837527453899384]
+  root_ang_vel_b_mean: [0.5097779631614685, 0.2793859839439392, -0.16536884009838104]
+[HiSAF][LOCO_DEBUG]
+  step: 360
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.9488597512245178, -0.9046919345855713, -1.0, 0.46727797389030457, 1.0, -1.0, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.037214994430542, 0.5738270282745361, 0.75, 1.1168195009231567, -1.25, -1.75, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.6037687063217163, 0.004225042648613453, 0.014148442074656487]
+  root_ang_vel_b_mean: [0.06247161328792572, 0.22428841888904572, 0.03781900554895401]
+[HiSAF][LOCO_DEBUG]
+  step: 400
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 1.0, -0.6265020370483398, -1.0, 0.6889832019805908, 1.0, -1.0, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0499999523162842, 0.643374502658844, 0.75, 1.172245740890503, -1.25, -1.75, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.6074376106262207, 0.007926572114229202, 0.0024605877697467804]
+  root_ang_vel_b_mean: [0.027040615677833557, 0.2713671326637268, 0.06127949059009552]
+[HiSAF][LOCO_DEBUG]
+  step: 440
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 1.0, -0.16113682091236115, -1.0, 0.970366358757019, 1.0, -1.0, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0499999523162842, 0.7597157955169678, 0.75, 1.2425916194915771, -1.25, -1.75, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.6055474281311035, 0.0012818439863622189, 0.010509267449378967]
+  root_ang_vel_b_mean: [-0.1837720274925232, 0.38341325521469116, 0.1194218173623085]
+[HiSAF][LOCO_DEBUG]
+  step: 480
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_direction_ids[0:8]: [0, 0, 0, 0]
+  selected_yaw_ids[0:8]: [0, 0, 0, 0]
+  locomotion_command_mean: [3.0, 0.0, 0.0]
+  locomotion_command_0: [3.0, 0.0, 0.0]
+  locomotion_desired_command_0: [3.0, 0.0, -2.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 1.0, 0.04481291398406029, -1.0, 1.0, 1.0, -1.0, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0499999523162842, 0.8112032413482666, 0.75, 1.25, -1.25, -1.75, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.5243580341339111, -0.021961091086268425, -0.031369518488645554]
+  root_ang_vel_b_mean: [0.03587464988231659, 0.3255251348018646, -0.04830063134431839]
+[HiSAF] Reached HISAF_PLAY_MAX_STEPS=500; exiting play loop
+Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
+[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260626_030828.log
+2026-06-25T19:08:28Z [63ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
+2026-06-25T19:08:28Z [283ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
+2026-06-25T19:08:28Z [413ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
+2026-06-25T19:08:28Z [419ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
+2026-06-25T19:08:30Z [2,420ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+2026-06-25T19:08:30Z [2,420ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 550.107.02    | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|---------------------------------------------------------------------------------------------|
+| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
+|     |                                  |        |     |            | 2204      | afcb5f3e.. |
+|     |                                  |        |     |            | 1         |            |
+|---------------------------------------------------------------------------------------------|
+| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
+|     |                                  |        |     |            | 4680      | 86808046.. |
+|     |                                  |        |     |            | 0         |            |
+|=============================================================================================|
+| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-124-generic
+| Processor: 12th Gen Intel(R) Core(TM) i7-12700
+| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
+| Available Cores:  20 
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 39850 | Free Memory: 36062
+| Total Page/Swap (MB): 2047 | Free Page/Swap: 2043
+|---------------------------------------------------------------------------------------------|
+2026-06-25T19:08:30Z [2,516ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.

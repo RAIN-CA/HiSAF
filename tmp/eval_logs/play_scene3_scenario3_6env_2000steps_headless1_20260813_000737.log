@@ -1,0 +1,464 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceVelHistoryGaussianBEVDangerDecayEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[INFO] Loading experiment from directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-08-13_00-07-40.log[0m
+[36m======================================================================================[0m
+
+[33m00:07:40 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
+[38;20m[skrl:INFO] Seed: 42[0m
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: Time taken for scene creation : 2.893135 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 6
+	Environment spacing   : 6.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 0.517058 seconds
+[INFO]: Completed setting up the environment...
+[HiSAF][LOCO_BRIDGE] Official JointPositionAction bridge initialized
+  joint_names: ['FL_hip_joint', 'FR_hip_joint', 'RL_hip_joint', 'RR_hip_joint', 'FL_thigh_joint', 'FR_thigh_joint', 'RL_thigh_joint', 'RR_thigh_joint', 'FL_calf_joint', 'FR_calf_joint', 'RL_calf_joint', 'RR_calf_joint']
+  joint_ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  action_dim: 12
+  scale: 0.25
+  preserve_order: False
+  clip: None
+[HiSAF] Loaded Go2 locomotion JIT policy: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_2ms_selfcol_norm_20260809/exported/policy.pt
+[HiSAF] locomotion adapter loaded: mode=official_jit, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_2ms_selfcol_norm_20260809/exported/policy.pt
+[HiSAF] Installed HiSAF registry Runner model patch for play
+==================================================
+Shared model (roles): ['policy', 'value']
+==================================================
+
+class SharedModel(GaussianMixin,DeterministicMixin, Model):
+    def __init__(self, observation_space, action_space, device):
+        Model.__init__(self, observation_space, action_space, device)
+        GaussianMixin.__init__(
+            self,
+            clip_actions=True,
+            clip_log_std=True,
+            min_log_std=-20.0,
+            max_log_std=2.0,
+            reduction="sum",
+            role="policy",
+        )
+        DeterministicMixin.__init__(self, clip_actions=False, role="value")
+
+        self.net_container = nn.Sequential(
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=128),
+            nn.ELU(),
+        )
+        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
+        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
+        self.value_layer = nn.LazyLinear(out_features=1)
+
+    def act(self, inputs, role):
+        if role == "policy":
+            return GaussianMixin.act(self, inputs, role)
+        elif role == "value":
+            return DeterministicMixin.act(self, inputs, role)
+    
+    def compute(self, inputs, role=""):
+        if role == "policy":
+            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+            net = self.net_container(states)
+            self._shared_output = net
+            output = self.policy_layer(net)
+            return output, self.log_std_parameter, {}
+        elif role == "value":
+            if self._shared_output is None:
+                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+                net = self.net_container(states)
+                shared_output = net
+            else:
+                shared_output = self._shared_output
+            self._shared_output = None
+            output = self.value_layer(shared_output)
+            return output, {}
+    
+--------------------------------------------------
+[HiSAF] skrl generated model keys: ['agent']
+[HiSAF][PredictiveLSTM+VelToken] Model initialized: obs_dim_expected=12326 history_len=12 num_cells=1024 velocity_dim=3 d_model=128
+[HiSAF] HISAF_MODEL_TYPE=temporal_predictive_lstm_vel_token
+[HiSAF] Model class=HiSAFPredictiveLSTMVelocityTokenSharedModel
+[HiSAF] Using HiSAF registry model for nested agent policy/value in play
+HiSAFPredictiveLSTMVelocityTokenSharedModel(
+  (frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=1024, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (velocity_encoder): Sequential(
+    (0): Linear(in_features=3, out_features=64, bias=True)
+    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=64, out_features=128, bias=True)
+    (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (5): ELU(alpha=1.0)
+  )
+  (goal_encoder): Sequential(
+    (0): Linear(in_features=2, out_features=64, bias=True)
+    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=64, out_features=64, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (bev_input_proj): Sequential(
+    (0): Linear(in_features=128, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (goal_query_proj): Sequential(
+    (0): Linear(in_features=64, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (history_lstm): LSTM(128, 128, batch_first=True)
+  (future_input_proj): Sequential(
+    (0): Linear(in_features=384, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): GELU(approximate='none')
+  )
+  (future_cell): LSTMCell(128, 128)
+  (future_frame_head): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=256, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=256, out_features=1024, bias=True)
+  )
+  (current_obs_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (future_rollout_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (decision_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (decision_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (post): Sequential(
+    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=192, out_features=192, bias=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=192, out_features=192, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (policy_layer): Linear(in_features=192, out_features=9, bias=True)
+  (value_layer): Linear(in_features=192, out_features=1, bias=True)
+)
+[INFO] Loading model checkpoint from: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-08-12_17-19-03_ppo_torch_velhist_gaussianbev32_dangerdecay_seed42/checkpoints/best_agent.pt
+[HiSAF] HISAF_PLAY_MAX_STEPS=2000
+[COLDBG] min_dist=5.472 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.452 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.433 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.412 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.391 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.368 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.342 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.316 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.287 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.256 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.224 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.190 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.154 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.119 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.083 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.047 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=5.010 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.970 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.929 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.886 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.843 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.799 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.755 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.711 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.667 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.620 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.573 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.524 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.475 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.426 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.377 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.328 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.280 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.230 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.180 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.128 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.077 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=4.026 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.976 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.926 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.877 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.827 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.777 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.726 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.674 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.624 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.574 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.525 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.475 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.426 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.376 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.326 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.275 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.226 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.178 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.130 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.083 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.035 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.987 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.939 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.891 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.843 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.797 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.752 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.707 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.662 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.617 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.571 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.525 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.481 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.438 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.396 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.355 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.314 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.272 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.231 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.190 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.150 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.111 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.068 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.026 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.984 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.942 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.900 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.859 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.819 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.781 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.744 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.709 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.675 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.642 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.609 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.565 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.520 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.476 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.432 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.390 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.347 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.304 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.261 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.218 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.176 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.135 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.096 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.057 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.019 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.981 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.944 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.907 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.872 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.840 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.809 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.781 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.754 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.729 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.706 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.685 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.666 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.652 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.642 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.635 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.632 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.632 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.635 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.642 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.653 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.667 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.685 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.706 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.729 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.755 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.758 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.731 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.703 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.687 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.689 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.690 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.690 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.690 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.690 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.691 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.691 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.691 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.689 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.685 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.679 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.671 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.663 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.654 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.646 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.640 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.634 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.629 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.637 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.642 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.647 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.653 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.660 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.667 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.675 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.682 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.689 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.694 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.700 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.707 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.714 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=0.722 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.732 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.743 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.754 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.767 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.781 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.795 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.811 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.828 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.847 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.867 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.889 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.912 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.937 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.963 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=0.990 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.019 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.050 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.081 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.113 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.146 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.180 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.215 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.251 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.287 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.324 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.362 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.399 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.437 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.475 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.514 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.554 collision_dist=0.614 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.595 collision_dist=0.614 n_collision=0 n_terminated=1 obstacle_active=4
+[COLDBG] min_dist=1.636 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=4
+[COLDBG] min_dist=1.677 collision_dist=0.547 n_collision=0 n_terminated=2 obstacle_active=4
+[COLDBG] min_dist=1.718 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.759 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.801 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.843 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.886 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.929 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=1.972 collision_dist=0.547 n_collision=0 n_terminated=1 obstacle_active=6
+[COLDBG] min_dist=2.015 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.057 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.099 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.142 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.185 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.229 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.274 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.318 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.362 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.406 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.450 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.495 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.540 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.586 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.632 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.677 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.722 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.766 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.811 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.855 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.901 collision_dist=0.547 n_collision=0 n_terminated=1 obstacle_active=6
+[COLDBG] min_dist=2.947 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.993 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.040 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.086 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.132 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.178 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.224 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.271 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.318 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.366 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.413 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.459 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.505 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.552 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.598 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.645 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.680 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.629 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.579 collision_dist=0.547 n_collision=0 n_terminated=1 obstacle_active=6
+[COLDBG] min_dist=3.530 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.481 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.431 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.382 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.331 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.280 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.231 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.183 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.135 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.087 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=3.040 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.992 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.943 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.895 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.847 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.801 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.755 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.710 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6
+[COLDBG] min_dist=2.665 collision_dist=0.547 n_collision=0 n_terminated=0 obstacle_active=6

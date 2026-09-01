@@ -1,0 +1,13 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceVelHistoryEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[HiSAF] max_iterations override: 2 rollouts: 32 => trainer.timesteps: 64
+[HiSAF] HISAF_ITER_ROLLOUTS=32
+[HiSAF] env.reward_profile=basic_abs
+[HiSAF] temporal env override: history_len=12 grid_size=16 velocity_enabled=True velocity_dim=3 observation_space=3110
+[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+Exact experiment name requested from command line: 2026-07-18_21-53-55_ppo_torch
+[HiSAF] HISAF_EXPERIMENT_SUFFIX=final_veltoken_8000
+[2026-07-18 21:53:55,701][__main__][WARNING] - IO descriptors are only supported for manager based RL environments. No IO descriptors will be exported.

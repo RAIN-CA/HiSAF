@@ -1,0 +1,5 @@
+key=no_velocity_token
+seed=42
+model_type=temporal_predictive_lstm_configurable
+train_config=configs/experiments/ablation_no_velocity_token.yaml
+source_run=logs/skrl/hisaf_go2_avoidance_direct/2026-07-11_11-45-07_ppo_torch_ablation_no_velocity_token_8000/checkpoints/best_agent.pt

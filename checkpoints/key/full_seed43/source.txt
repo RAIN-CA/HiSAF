@@ -1,0 +1,5 @@
+key=full_seed43
+seed=43
+model_type=temporal_predictive_lstm_configurable
+train_config=configs/experiments/ablation_configurable_full.yaml
+source_run=logs/skrl/hisaf_go2_avoidance_direct/2026-08-01_08-30-51_ppo_torch_ablation_configurable_full_8000_seed43/checkpoints/best_agent.pt

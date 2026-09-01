@@ -1,0 +1,10 @@
+MODEL_TYPE=temporal_transformer
+NUM_ENVS=512
+ITERATIONS=20
+STATUS=0
+START_TIME=2026-06-09T21:04:27+08:00
+END_TIME=2026-06-09T21:04:56+08:00
+LOG=tmp/model_family_runs/logs/train_temporal_transformer_20iter_512env_20260609_210332.log
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch
+BEST_CKPT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/checkpoints/best_agent.pt
+FINAL_AGENT_GLOB=logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/checkpoints/agent_*.pt

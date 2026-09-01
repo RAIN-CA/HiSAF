@@ -9,7 +9,7 @@ import isaaclab.sim as sim_utils
 from isaaclab.assets import Articulation, RigidObject, RigidObjectCfg
 from isaaclab.envs import DirectRLEnv, DirectRLEnvCfg
 from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sensors import MultiMeshRayCaster, MultiMeshRayCasterCfg
+from isaaclab.sensors import Camera, CameraCfg, MultiMeshRayCaster, MultiMeshRayCasterCfg
 from hisaf.sensor.reasan_lidar_pattern import ReasanRay3x180PatternCfg
 from isaaclab.sensors.ray_caster.patterns import GridPatternCfg
 from isaaclab.sim import SimulationCfg
@@ -47,6 +47,10 @@ SCENARIO_DYNAMIC_TRANSFER_FAST = 11
 SCENARIO_DYNAMIC_TRANSFER_EARLY = 12
 SCENARIO_DYNAMIC_TRANSFER_LATE = 13
 SCENARIO_DYNAMIC_TRANSFER_DIAGONAL = 14
+SCENARIO_DYNAMIC_INTRUDE_STOP = 15
+SCENARIO_DYNAMIC_DIAGONAL_RANDOM = 16
+SCENARIO_DYNAMIC_HEADON_RANDOM = 17
+SCENARIO_DYNAMIC_CURVE_RANDOM = 18
 
 
 @configclass
@@ -70,7 +74,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     action_space = 9
 
     # Temporal BEV history 12x16x16 + goal polar [distance_norm, heading_error_norm]
-    observation_space = 3074
+    observation_space = 12290
     state_space = 0
 
     sim: SimulationCfg = SimulationCfg(
@@ -80,7 +84,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
 
     scene: InteractiveSceneCfg = InteractiveSceneCfg(
         num_envs=4,
-        env_spacing=4.0,
+        env_spacing=6.0,
         replicate_physics=True,
     )
 
@@ -128,6 +132,12 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
         mesh_prim_paths=[
             MultiMeshRayCasterCfg.RaycastTargetCfg(
                 prim_expr="/World/envs/env_.*/Obstacle",
+                is_shared=False,
+                merge_prim_meshes=True,
+                track_mesh_transforms=True,
+            ),
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/envs/env_.*/Distractor.*",
                 is_shared=False,
                 merge_prim_meshes=True,
                 track_mesh_transforms=True,
@@ -206,9 +216,36 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
         ),
     )
 
+    # Grey static distractor cylinders on the road shoulders (kinematic; pass through
+    # the kinematic mover; grey vs the red mover). |y| in [2.1,2.3], just outside road.
+    distractor_0 = RigidObjectCfg(
+        prim_path="/World/envs/env_.*/Distractor0",
+        spawn=sim_utils.CylinderCfg(
+            radius=0.30,
+            height=0.7,
+            rigid_props=sim_utils.RigidBodyPropertiesCfg(kinematic_enabled=True, disable_gravity=True),
+            collision_props=sim_utils.CollisionPropertiesCfg(),
+            visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.5, 0.5, 0.5), roughness=0.8),
+        ),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=(100.0, 100.0, 0.35), rot=(1.0, 0.0, 0.0, 0.0)),
+    )
+    distractor_1 = distractor_0.replace(prim_path="/World/envs/env_.*/Distractor1")
+    distractor_2 = distractor_0.replace(prim_path="/World/envs/env_.*/Distractor2")
+    distractor_3 = distractor_0.replace(prim_path="/World/envs/env_.*/Distractor3")
+    distractor_4 = distractor_0.replace(prim_path="/World/envs/env_.*/Distractor4")
+    distractor_5 = distractor_0.replace(prim_path="/World/envs/env_.*/Distractor5")
+
     # Route and scenario parameters
     road_length = 8.0
     road_width = 4.0
+    # Distractor cylinders (grey shoulder clutter for BEV robustness).
+    distractor_enabled = False
+    distractor_count_per_side_max = 3
+    distractor_y_abs_min = 2.1
+    distractor_y_abs_max = 2.3
+    distractor_x_min = 0.5
+    distractor_x_max = 7.5
+    distractor_radius = 0.30
     goal_x = 8.0
     # Goal is considered reached inside this radius around goal_pos_w.
     reached_goal_radius = 0.7
@@ -223,6 +260,22 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     obstacle_radius_min = 0.30
     obstacle_radius_max = 0.45
     robot_safe_radius = 0.45
+    # Robot collision radius, CALIBRATED from measurement: the robot body is physically
+    # blocked at centre-to-centre distance 0.616 against a 0.35 m obstacle, so its
+    # effective collision radius is ~0.266. We use 0.28 (+margin) so that touching the
+    # obstacle surface registers as a collision. The legacy check used
+    # obstacle_radius + robot_safe_radius*0.5 = 0.575, which is SMALLER than the real
+    # contact distance 0.616 and therefore never fired -> collisions went undetected.
+    # CALIBRATED collision geometry. The obstacle's PHYSICAL cylinder is fixed at 0.35
+    # (see CylinderCfg), but obstacle_radius_buf is randomised [0.30,0.45] for training
+    # difficulty. Collision must be judged against the PHYSICAL radius (what actually
+    # blocks the robot), not the random logical radius, or the check desyncs from the
+    # physics. Robot is blocked at centre-dist 0.616 vs a 0.35 obstacle -> robot radius
+    # ~0.266; use 0.30 (+margin) so touching the surface registers.
+    obstacle_physical_radius = 0.35
+    distractor_physical_radius = 0.30
+    robot_collision_radius = 0.30
+    use_geometric_collision = True
     obstacle_spawn_clearance_base = 0.20
     obstacle_spawn_clearance_rand = 0.25
     # Avoid spawning obstacles too close to the terminal goal area.
@@ -266,6 +319,44 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     dynamic_transfer_early_x = 2.8
     dynamic_transfer_late_x = 5.8
     dynamic_transfer_diagonal_x_speed_ratio = 0.35
+    # Scenario 16 (DIAGONAL_RANDOM): random-angle random-direction diagonal intrusion.
+    diagonal_random_angle_min_deg = 20.0
+    diagonal_random_angle_max_deg = 50.0
+    # Scenarios 4/5 (accelerating crossers): signed accel, speed clamp, and
+    # spawn speed correlated with accel sign (accelerating -> spawn slow,
+    # decelerating -> spawn fast) so the sweep is visible/learnable.
+    dynamic_accel_abs_min = 0.30
+    dynamic_accel_abs_max = 0.60
+    dynamic_accel_speed_min = 0.30
+    dynamic_accel_speed_max = 2.00
+    dynamic_accel_spawn_slow_min = 0.40
+    dynamic_accel_spawn_slow_max = 0.80
+    dynamic_accel_spawn_fast_min = 1.30
+    dynamic_accel_spawn_fast_max = 1.90
+    # Scenario 17 (HEADON_RANDOM): head-on longitudinal intrusion from ahead of the robot.
+    # Angle measured from the -x (facing robot) axis, kept in [20,50] deg so the motion
+    # axis is orthogonal to scenario-16 (which is measured from the y crossing axis).
+    headon_random_angle_min_deg = 20.0
+    headon_random_angle_max_deg = 50.0
+    headon_spawn_x_min = 5.2
+    headon_spawn_x_max = 6.5
+    headon_spawn_y_abs_max = 1.2
+    # Shared collision point for scenario 16/17 (obstacle guaranteed to pass through
+    # this disc at road centre, so it always intersects the robot path).
+    scn_collision_center_x = 4.0
+    scn_collision_center_y = 0.0
+    scn_collision_radius = 0.5
+    headon_spawn_ahead = 2.5
+    # Scenario 18 (CURVE_RANDOM): constant-speed constant-curvature crosser.
+    # Curvature exists ONLY in this eval scenario (never in training) so it is a
+    # dynamics-class OOD test: linear extrapolation of the instantaneous velocity
+    # systematically mispredicts the arc, while the supervised rollout can read
+    # the frame-to-frame heading drift.
+    curve_abs_kappa_min = 0.15
+    curve_abs_kappa_max = 0.50
+    curve_arrival_angle_min_deg = 20.0
+    curve_arrival_angle_max_deg = 50.0
+    curve_lifetime_margin_s = 2.0
 
     # Stage-training default:
     #   Baseline scenario 0 is intentionally excluded from mixed training because
@@ -287,7 +378,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     force_scenario = -1
 
     # Low-level locomotion
-    locomotion_mode = "rsl_rl_checkpoint"
+    locomotion_mode = "official_jit"
     locomotion_policy_path = str(LOCOMOTION_POLICY_PATH)
     locomotion_action_scale = 0.25
 
@@ -306,7 +397,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     base_command_vx = 2.000
     max_command_vx = 2.000
     # Lateral range follows the 3ms locomotion prior range by default.
-    max_command_vy = 1.000
+    max_command_vy = 0.800
     # Keep yaw control available, but avoid full-speed spinning/persistent head swinging.
     max_command_wz = 0.500
     # Model action logits are component-wise velocity classes.
@@ -480,6 +571,9 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     # termination and prevents lateral avoidance from becoming a road-exit policy.
     reward_road_edge_margin = 0.50
     reward_road_edge_soft_weight = 12.0
+    # Smooth (linear) edge/centerline penalties instead of squared, to remove the
+    # steep boundary cliff that destabilised PPO (sudden collapse to all-off-road).
+    smooth_edge_penalty_enabled = False
     reward_road_edge_action_weight = 5.0
     reward_road_edge_wrong_action_penalty = 6.0
     # Encourage safe forward progress when a static obstacle blocks the
@@ -564,6 +658,14 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     # interaction region. Outside this region, the robot should keep goal
     # progress instead of drifting sideways too early.
     dynamic_interaction_radius = 2.0
+    # Danger-zone reach (surface-relative). Moving obstacle reaches 0.5 m from its
+    # surface; distractor cylinders a small 0.1 m, capped low.
+    danger_reach_moving = 0.5
+    # Reach (from obstacle surface) within which charging forward is penalised as
+    # risky rushing. Slightly larger than danger_reach_moving.
+    forward_hazard_reach = 1.0
+    danger_reach_distractor = 0.1
+    danger_distractor_cap = 0.3
     reward_far_goal_progress_weight = 2.0
     reward_far_lateral_action_penalty = 1.5
     reward_far_lateral_motion_penalty = 1.0
@@ -622,7 +724,13 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
 
     # BEV perception scaffold
     radar_bev_enabled = True
-    radar_bev_grid_size = 16
+    radar_bev_grid_size = 32
+    # BEV float gaussian-diffusion: each obstacle centre (moving obstacle + active
+    # distractors) paints a gaussian blob (peak 1), MAX-aggregated, fixed-scale [0,1]
+    # (no per-frame normalisation -> values comparable across time for a speed cue).
+    radar_bev_gaussian_enabled = False
+    radar_bev_gaussian_sigma = 0.35
+    radar_bev_gaussian_cutoff_sigmas = 3.0
     radar_bev_x_min = -2.0
     radar_bev_x_max = 2.0
     radar_bev_y_min = -2.0
@@ -651,6 +759,24 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     radar_bev_velocity_vxy_scale = 2.0
     radar_bev_velocity_wz_scale = 1.0
 
+    # V5: append raw planar pose [x - origin_x, y - origin_y, yaw] (meters /
+    # radians) AFTER the waypoint. Every HiSAF model slices
+    # states[:, :obs_dim_expected], so the policy never sees it; only the
+    # ego-decoupled BEV-supervision warp (train_bevsup.py) consumes it.
+    radar_bev_append_pose = False
+
+    # V6: append K oracle future occupancy maps (god-view supervision targets)
+    # AFTER the pose tail. Frames live in the CURRENT robot frame, generated by
+    # exact forward integration of the scripted obstacle laws. Policies slice
+    # states[:, :obs_dim_expected] and never see them; the BEVSup oracle loss
+    # (train_bevsup.py, HISAF_BEV_SUP_ORACLE=1) reads them from raw memory rows.
+    radar_bev_oracle_tail = False
+    # Eval-only figure camera (world-fixed top-down; created in _setup_scene when
+    # enabled; requires --enable_cameras). Training tasks keep this off.
+    topdown_camera_enabled = False
+    topdown_camera = None
+    radar_bev_oracle_k = 5
+
     # Multi-moving obstacle scenarios. Obstacles follow task-level kinematic
     # trajectories. Obstacle-obstacle physical interaction is not used for task
     # logic; robot-obstacle collision is evaluated against all active obstacle
@@ -662,7 +788,7 @@ class Go2AvoidanceEnvCfg(DirectRLEnvCfg):
     # This prevents scenario-9/10 from becoming a fixed synchronized pattern.
     multi_dynamic_spacing_x_jitter = 0.30
     multi_dynamic_center_x_jitter = 0.25
-    multi_dynamic_min_x_gap = 0.25
+    multi_dynamic_min_x_gap = 0.80  # must exceed 2*obstacle_radius(~0.7) so crossing obstacles don't overlap
     multi_dynamic_speed_scale = 1.0
     multi_dynamic_random_mirror = True
     multi_dynamic_use_scaffold_bev = True
@@ -691,7 +817,7 @@ class Go2AvoidanceVelHistoryEnvCfg(Go2AvoidanceEnvCfg):
     Velocity is [vx_body, vy_body, wz_body], normalized by cfg scales.
     """
 
-    observation_space = 3110
+    observation_space = 12326
     radar_bev_velocity_history_enabled = True
 
 
@@ -709,7 +835,7 @@ class Go2AvoidanceDynamicTransferVelHistoryEnvCfg(Go2AvoidanceVelHistoryEnvCfg):
         14 : diagonal crossing obstacle
     """
 
-    observation_space = 3110
+    observation_space = 12326
     radar_bev_velocity_history_enabled = True
 
     force_scenario = -1
@@ -733,7 +859,7 @@ class Go2AvoidanceMultiDynamicVelHistoryEnvCfg(Go2AvoidanceVelHistoryEnvCfg):
         10 : three simultaneous crossing obstacles
     """
 
-    observation_space = 3110
+    observation_space = 12326
     radar_bev_velocity_history_enabled = True
 
     multi_dynamic_enabled = True
@@ -785,6 +911,12 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_vel_w = torch.zeros(self.num_envs, 3, device=self.device)
         self.obstacle_active = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         self.obstacle_spawn_timer = torch.zeros(self.num_envs, device=self.device)
+        self.obstacle_stop_y = torch.zeros(self.num_envs, device=self.device)
+        self.obstacle_accel = torch.zeros(self.num_envs, device=self.device)
+        self.obstacle_curvature = torch.zeros(self.num_envs, device=self.device)
+        self.obstacle_curve_ttl = torch.zeros(self.num_envs, device=self.device)
+        self.distractor_pos_w = torch.zeros(self.num_envs, 6, 3, device=self.device)
+        self.distractor_active = torch.zeros(self.num_envs, 6, dtype=torch.bool, device=self.device)
         self.obstacle_radius_buf = torch.full(
             (self.num_envs,), float(self.cfg.obstacle_radius), device=self.device
         )
@@ -966,6 +1098,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self._load_locomotion_policy_if_needed()
 
     def _setup_scene(self):
+        print(f"[HiSAF][DEBUG] _setup_scene: distractor_enabled={bool(getattr(self.cfg, 'distractor_enabled', False))} force_scenario={getattr(self.cfg, 'force_scenario', None)}")
         self.robot = Articulation(self.cfg.robot)
         self.scene.articulations["robot"] = self.robot
 
@@ -982,6 +1115,31 @@ class Go2AvoidanceEnv(DirectRLEnv):
             self.scene.rigid_objects["obstacle_2"] = self.obstacle_2
             self.extra_obstacles.append(self.obstacle_2)
 
+        self.distractors = []
+        _distractor_on = bool(getattr(self.cfg, "distractor_enabled", False))
+        if _distractor_on:
+            for _di in range(6):
+                _dobj = RigidObject(getattr(self.cfg, f"distractor_{_di}"))
+                self.scene.rigid_objects[f"distractor_{_di}"] = _dobj
+                self.distractors.append(_dobj)
+
+        # Keep the height_scanner raycast targets consistent with the prims that
+        # actually exist. The Distractor.* target is hard-coded in the cfg, but the
+        # Distractor prims are only created when distractor_enabled is True. If the
+        # scanner tries to raycast against a non-existent prim, MultiMeshRayCaster
+        # raises "Failed to find a prim at path expression" during sensor init
+        # (this can trigger under GUI/render or certain run environments where the
+        # sensor initializes before/without the missing prims). Filtering the
+        # Distractor target out when distractors are off makes the scanner robust
+        # regardless of run mode.
+        if not _distractor_on:
+            _hs_targets = list(getattr(self.cfg.height_scanner, "mesh_prim_paths", []))
+            _hs_filtered = [
+                _t for _t in _hs_targets
+                if "Distractor" not in str(getattr(_t, "prim_expr", _t))
+            ]
+            self.cfg.height_scanner.mesh_prim_paths = _hs_filtered
+
         self.height_scanner = MultiMeshRayCaster(self.cfg.height_scanner)
         self.scene.sensors["height_scanner"] = self.height_scanner
         self.reasan_lidar = MultiMeshRayCaster(self.cfg.reasan_lidar)
@@ -996,6 +1154,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         light_cfg = sim_utils.DomeLightCfg(intensity=2000.0, color=(0.75, 0.75, 0.75))
         light_cfg.func("/World/Light", light_cfg)
+
+        if bool(getattr(self.cfg, "topdown_camera_enabled", False)) and getattr(self.cfg, "topdown_camera", None) is not None:
+            self.topdown_camera = Camera(self.cfg.topdown_camera)
+            self.scene.sensors["topdown_camera"] = self.topdown_camera
+            print("[HiSAF][Cam] top-down figure camera created (needs --enable_cameras)")
 
     def _load_locomotion_policy_if_needed(self):
         mode = str(self.cfg.locomotion_mode)
@@ -1502,6 +1665,13 @@ class Go2AvoidanceEnv(DirectRLEnv):
         dt = self.cfg.sim.dt * self.cfg.decimation
 
         self._update_dynamic_obstacles(float(dt))
+        # Kinematic distractors need write_root_pose_to_sim every step for the GUI to
+        # render them at their reset-time positions. The obstacle is re-synced each step
+        # via _update_dynamic_obstacles, but distractors are static and were previously
+        # only written once at reset -> a single write on a kinematic body does not update
+        # the viewport, so they stayed invisible. Re-sync them each step here.
+        if bool(getattr(self.cfg, "distractor_enabled", False)) and hasattr(self, "distractors") and len(self.distractors) > 0:
+            self._sync_distractors_to_sim(self.robot._ALL_INDICES)
 
         self._compute_locomotion_command()
         self._compute_locomotion_policy_target()
@@ -1539,6 +1709,52 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.waypoint_features[:, 1:2] = torch.clamp(heading, -1.0, 1.0)
         return self.waypoint_features
 
+
+    def _gather_obstacle_centers_b(self, root_pos):
+        """All obstacle centres (moving + active distractors) in robot base frame.
+        Returns (centers_b [N,K,2], valid [N,K]); invalid entries contribute nothing."""
+        cols = []; valids = []
+        rel_w = self.obstacle_pos_w[:, :2] - root_pos[:, :2]
+        rel_b = self._world_xy_to_base_xy(rel_w)
+        cols.append(rel_b.unsqueeze(1)); valids.append(self.obstacle_active.unsqueeze(1))
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "multi_obstacle_pos_w"):
+            mm = self._multi_dynamic_scenario_mask()
+            rel_mw = self.multi_obstacle_pos_w[:, :, :2] - root_pos[:, None, :2]
+            yaw = self._get_yaw_from_quat_wxyz(self.robot.data.root_quat_w)
+            c = torch.cos(yaw).unsqueeze(-1); sn = torch.sin(yaw).unsqueeze(-1)
+            xw = rel_mw[..., 0]; yw = rel_mw[..., 1]
+            cols.append(torch.stack([c*xw+sn*yw, -sn*xw+c*yw], dim=-1))
+            valids.append(self.multi_obstacle_active & mm[:, None])
+        if bool(getattr(self.cfg, "distractor_enabled", False)) and hasattr(self, "distractor_pos_w"):
+            rel_dw = self.distractor_pos_w[:, :, :2] - root_pos[:, None, :2]
+            yaw = self._get_yaw_from_quat_wxyz(self.robot.data.root_quat_w)
+            c = torch.cos(yaw).unsqueeze(-1); sn = torch.sin(yaw).unsqueeze(-1)
+            xw = rel_dw[..., 0]; yw = rel_dw[..., 1]
+            cols.append(torch.stack([c*xw+sn*yw, -sn*xw+c*yw], dim=-1))
+            valids.append(self.distractor_active)
+        return torch.cat(cols, dim=1), torch.cat(valids, dim=1)
+
+    def _build_radar_bev_gaussian_observation(self) -> torch.Tensor:
+        """Float BEV via gaussian diffusion of obstacle centres (MAX-aggregated, [0,1])."""
+        grid_size = int(self.cfg.radar_bev_grid_size)
+        x_min = float(self.cfg.radar_bev_x_min); x_max = float(self.cfg.radar_bev_x_max)
+        y_min = float(self.cfg.radar_bev_y_min); y_max = float(self.cfg.radar_bev_y_max)
+        xs = torch.linspace(x_min, x_max, grid_size, device=self.device)
+        ys = torch.linspace(y_min, y_max, grid_size, device=self.device)
+        yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+        cell_centers = torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=-1)
+        root_pos = self.robot.data.root_pos_w
+        centers_b, valid = self._gather_obstacle_centers_b(root_pos)
+        sigma = float(self.cfg.radar_bev_gaussian_sigma)
+        cutoff = float(self.cfg.radar_bev_gaussian_cutoff_sigmas) * sigma
+        delta = cell_centers[None, None, :, :] - centers_b[:, :, None, :]
+        dist = torch.norm(delta, dim=-1)
+        blob = torch.exp(-(dist ** 2) / (2.0 * sigma * sigma)) * (dist <= cutoff).float()
+        in_x = (centers_b[:, :, 0] >= x_min) & (centers_b[:, :, 0] <= x_max)
+        in_y = (centers_b[:, :, 1] >= y_min) & (centers_b[:, :, 1] <= y_max)
+        blob = blob * (valid & in_x & in_y).float().unsqueeze(-1)
+        self.radar_bev_obs[:] = torch.clamp(blob.max(dim=1).values, 0.0, 1.0)
+        return self.radar_bev_obs
 
     def _build_radar_bev_scaffold_observation(self) -> torch.Tensor:
         """Fallback BEV occupancy from task-level obstacle positions."""
@@ -1662,6 +1878,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
             1. MultiMeshRayCaster height grid
             2. fallback obstacle-position scaffold, if enabled
         """
+        if bool(getattr(self.cfg, "radar_bev_gaussian_enabled", False)):
+            return self._build_radar_bev_gaussian_observation()
         if bool(self.cfg.radar_bev_use_multimesh_raycaster):
             try:
                 return self._build_radar_bev_multimesh_observation()
@@ -1781,6 +1999,216 @@ class Go2AvoidanceEnv(DirectRLEnv):
         return history.reshape(self.num_envs, history_len * history.shape[-1])
 
 
+    def _build_pose_tail_observation(self) -> torch.Tensor:
+        """Raw planar pose tail [x - origin_x, y - origin_y, yaw].
+
+        Unnormalized meters / radians, env-local origin. Rides after the
+        waypoint so policies (which slice the first obs_dim_expected dims)
+        never see it; consumed only by ego-decoupled BEV supervision.
+        """
+        root_xy = self.robot.data.root_pos_w[:, :2] - self.scene.env_origins[:, :2]
+        yaw = self._get_yaw_from_quat_wxyz(self.robot.data.root_quat_w)
+        return torch.cat([root_xy, yaw.unsqueeze(-1)], dim=-1)
+
+    def _hisaf_oracle_future_centers(self, k_steps: int, interval_steps: int):
+        """Forward-integrate the scripted obstacle laws (mirror of
+        _update_dynamic_obstacles / _update_multi_dynamic_obstacles at the env
+        step dt). Returns one (centers_w [N,S,2], valid [N,S]) snapshot per k;
+        S = 1 primary + multi + distractors. Spawn/respawn events are excluded
+        by design (stochastic; single-pass default). Env state is not mutated.
+        """
+        dt = float(self.cfg.sim.dt * self.cfg.decimation)
+        pos = self.obstacle_pos_w[:, :2].clone()
+        vel = self.obstacle_vel_w[:, :2].clone()
+        act = self.obstacle_active.clone()
+        curv = self.obstacle_curvature.clone()
+        acc = self.obstacle_accel.clone()
+        ttl = self.obstacle_curve_ttl.clone()
+        stop_y = self.obstacle_stop_y.clone()
+        org = self.scene.env_origins[:, :2]
+        sid = self.scenario_ids
+        is_dyn = (
+            (sid == SCENARIO_DYNAMIC_CROSSING)
+            | (sid == SCENARIO_DYNAMIC_LEFT)
+            | (sid == SCENARIO_DYNAMIC_RIGHT)
+            | (sid == SCENARIO_DYNAMIC_ALGO_RISK)
+            | (sid == SCENARIO_DYNAMIC_TRANSFER_FAST)
+            | (sid == SCENARIO_DYNAMIC_TRANSFER_EARLY)
+            | (sid == SCENARIO_DYNAMIC_TRANSFER_LATE)
+            | (sid == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL)
+            | (sid == SCENARIO_DYNAMIC_INTRUDE_STOP)
+            | (sid == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
+            | (sid == SCENARIO_DYNAMIC_HEADON_RANDOM)
+            | (sid == SCENARIO_DYNAMIC_CURVE_RANDOM)
+        )
+        have_multi = bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "multi_obstacle_pos_w")
+        if have_multi:
+            mm = self._multi_dynamic_scenario_mask()
+            mpos = self.multi_obstacle_pos_w[:, :, :2].clone()
+            mvel = self.multi_obstacle_vel_w[:, :, :2].clone()
+            mact = (self.multi_obstacle_active & mm[:, None]).clone()
+        have_dist = bool(getattr(self.cfg, "distractor_enabled", False)) and hasattr(self, "distractor_pos_w")
+        exit_y = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_exit_y_margin)
+        v_lo = float(getattr(self.cfg, "dynamic_accel_speed_min", 0.30))
+        v_hi = float(getattr(self.cfg, "dynamic_accel_speed_max", 2.00))
+        snaps = []
+        total = int(k_steps) * int(interval_steps)
+        for step in range(1, total + 1):
+            ad = is_dyn & act
+            cmask = ad & (curv.abs() > 0.0)
+            if bool(cmask.any()):
+                v_xy = vel[cmask]
+                spd_c = torch.norm(v_xy, dim=-1).clamp_min(1.0e-6)
+                dth = spd_c * curv[cmask] * dt
+                cs, sn = torch.cos(dth), torch.sin(dth)
+                vel[cmask, 0] = cs * v_xy[:, 0] - sn * v_xy[:, 1]
+                vel[cmask, 1] = sn * v_xy[:, 0] + cs * v_xy[:, 1]
+                ttl[cmask] -= dt
+            amask = ad & (acc.abs() > 0.0)
+            if bool(amask.any()):
+                v_xy = vel[amask]
+                spd = torch.norm(v_xy, dim=-1).clamp_min(1.0e-6)
+                new_spd = torch.clamp(spd + acc[amask] * dt, min=v_lo, max=v_hi)
+                vel[amask] = v_xy * (new_spd / spd).unsqueeze(-1)
+            pos[ad] += vel[ad] * dt
+            local_y = pos[:, 1] - org[:, 1]
+            local_x = pos[:, 0] - org[:, 0]
+            intrude = ad & (sid == SCENARIO_DYNAMIC_INTRUDE_STOP)
+            if bool(intrude.any()):
+                same_side = local_y * stop_y >= 0.0
+                reached = intrude & same_side & (torch.abs(local_y) <= torch.abs(stop_y))
+                overshoot = intrude & (~same_side)
+                reached = reached | overshoot
+                if bool(reached.any()):
+                    pos[reached, 1] = org[reached, 1] + stop_y[reached]
+                    vel[reached] = 0.0
+                    local_y = pos[:, 1] - org[:, 1]
+            left = ad & (torch.abs(local_y) > exit_y) & (~(sid == SCENARIO_DYNAMIC_INTRUDE_STOP))
+            headon_exit = ad & (sid == SCENARIO_DYNAMIC_HEADON_RANDOM) & (local_x < -0.5)
+            curve_exit = ad & (sid == SCENARIO_DYNAMIC_CURVE_RANDOM) & ((ttl <= 0.0) | (local_x < -0.5))
+            act = act & (~(left | headon_exit | curve_exit))
+            if have_multi:
+                mpos = torch.where(mact[:, :, None], mpos + mvel * dt, mpos)
+                mly = mpos[:, :, 1] - org[:, None, 1]
+                mleft = mact & (torch.abs(mly) > exit_y)
+                mact = mact & (~mleft)
+            if step % int(interval_steps) == 0:
+                cols = [pos.clone().unsqueeze(1)]
+                vals = [act.clone().unsqueeze(1)]
+                if have_multi:
+                    cols.append(mpos.clone())
+                    vals.append(mact.clone())
+                if have_dist:
+                    cols.append(self.distractor_pos_w[:, :, :2])
+                    vals.append(self.distractor_active)
+                snaps.append((torch.cat(cols, dim=1), torch.cat(vals, dim=1)))
+        return snaps
+
+    def _hisaf_oracle_radii(self, n_cols: int) -> torch.Tensor:
+        """Physical ray-cast radii, aligned with the column order produced by
+        _hisaf_oracle_future_centers and _gather_obstacle_centers_b:
+        [primary obstacle, multi obstacles..., distractors...].
+
+        These are the CylinderCfg radii the ray caster actually sees (0.35 for
+        obstacles, 0.30 for distractors), NOT obstacle_radius_buf, which is the
+        logical radius used by rewards and termination.
+        """
+        cached = getattr(self, "_hisaf_oracle_radii_buf", None)
+        if cached is not None and int(cached.shape[0]) == n_cols:
+            return cached
+        r_obs = float(self.cfg.obstacle_radius)
+        r_dist = float(getattr(self.cfg, "distractor_radius", 0.30))
+        vals = [r_obs]
+        if bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "multi_obstacle_pos_w"):
+            vals = vals + [r_obs] * int(self.multi_obstacle_pos_w.shape[1])
+        if bool(getattr(self.cfg, "distractor_enabled", False)) and hasattr(self, "distractor_pos_w"):
+            vals = vals + [r_dist] * int(self.distractor_pos_w.shape[1])
+        if not len(vals) == n_cols:
+            raise RuntimeError(
+                f"[HiSAF][Oracle] radius vector length {len(vals)} does not match the "
+                f"snapshot column count {n_cols}. The column order in "
+                "_hisaf_oracle_future_centers / _gather_obstacle_centers_b changed; "
+                "update _hisaf_oracle_radii to match."
+            )
+        out = torch.tensor(vals, device=self.device, dtype=torch.float32)
+        self._hisaf_oracle_radii_buf = out
+        return out
+
+    def _hisaf_disk_occupancy(self, cells, xb, yb, valid) -> torch.Tensor:
+        """Binary disc rasterisation that reproduces the downward ray caster.
+
+        A vertical ray at cell centre p hits a cylinder of radius r centred at
+        q iff |p - q| <= r, so the analytic disc test IS the sensor, not an
+        approximation of it. The only gap is tessellation: trimesh builds the
+        cylinder as an inscribed 32-gon, leaving a 1.7 mm boundary band (0.35 m
+        obstacle) against a 149 mm cell, i.e. ~0.11 disagreeing cells per
+        obstacle.
+
+        There is deliberately NO centre-in-window gate here. Rays do not have
+        one: an obstacle whose centre sits just outside the window still gets
+        hit on the cells its body covers. The gaussian path's in_x/in_y gate
+        would make such an obstacle visible in the observation but absent from
+        the target.
+        """
+        dx = cells[None, None, :, 0] - xb[:, :, None]
+        dy = cells[None, None, :, 1] - yb[:, :, None]
+        r2 = self._hisaf_oracle_radii(int(xb.shape[1])) ** 2
+        occ = (dx * dx + dy * dy <= r2[None, :, None]).to(cells.dtype)
+        occ = occ * valid.to(cells.dtype).unsqueeze(-1)
+        return occ.max(dim=1).values
+
+    def _build_oracle_future_maps(self) -> torch.Tensor:
+        """K oracle future occupancy maps in the CURRENT robot frame [N, K*C].
+
+        Two rasterisation modes, selected by radar_bev_gaussian_enabled so the
+        targets always mirror the active observation front end:
+          gaussian (<= V6.1): sigma, cutoff, centre-in-window gating, MAX, clamp
+          disc      (V7):     binary |p - q| <= physical radius, no window gate
+        """
+        itv = getattr(self, "_hisaf_oracle_itv", None)
+        if itv is None:
+            itv = int(os.environ.get("HISAF_ROLLOUT_INTERVAL_STEPS", "10"))
+            self._hisaf_oracle_itv = itv
+            print(f"[HiSAF][Oracle] future maps enabled: k={int(getattr(self.cfg, 'radar_bev_oracle_k', 5))} interval_steps={itv}")
+        k_steps = int(getattr(self.cfg, "radar_bev_oracle_k", 5))
+        grid_size = int(self.cfg.radar_bev_grid_size)
+        x_min = float(self.cfg.radar_bev_x_min); x_max = float(self.cfg.radar_bev_x_max)
+        y_min = float(self.cfg.radar_bev_y_min); y_max = float(self.cfg.radar_bev_y_max)
+        cells = getattr(self, "_hisaf_oracle_cells", None)
+        if cells is None:
+            xs = torch.linspace(x_min, x_max, grid_size, device=self.device)
+            ys = torch.linspace(y_min, y_max, grid_size, device=self.device)
+            yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+            cells = torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=-1)
+            self._hisaf_oracle_cells = cells
+        snaps = self._hisaf_oracle_future_centers(k_steps, itv)
+        root_pos = self.robot.data.root_pos_w
+        yaw = self._get_yaw_from_quat_wxyz(self.robot.data.root_quat_w)
+        c = torch.cos(yaw); sn = torch.sin(yaw)
+        sigma = float(self.cfg.radar_bev_gaussian_sigma)
+        cutoff = float(self.cfg.radar_bev_gaussian_cutoff_sigmas) * sigma
+        # Mirror whichever front end owns the observation. V7 tasks disable the
+        # gaussian rasteriser and read the MultiMeshRayCaster, so the targets
+        # must be binary discs; older tasks keep the gaussian path byte for byte.
+        use_disk = not bool(getattr(self.cfg, "radar_bev_gaussian_enabled", False))
+        maps = []
+        for centers_w, valid in snaps:
+            rel = centers_w - root_pos[:, None, :2]
+            xb = c[:, None] * rel[..., 0] + sn[:, None] * rel[..., 1]
+            yb = -sn[:, None] * rel[..., 0] + c[:, None] * rel[..., 1]
+            if use_disk:
+                maps.append(self._hisaf_disk_occupancy(cells, xb, yb, valid))
+                continue
+            centers_b = torch.stack([xb, yb], dim=-1)
+            delta = cells[None, None, :, :] - centers_b[:, :, None, :]
+            dist = torch.norm(delta, dim=-1)
+            blob = torch.exp(-(dist ** 2) / (2.0 * sigma * sigma)) * (dist <= cutoff).float()
+            in_x = (centers_b[..., 0] >= x_min) & (centers_b[..., 0] <= x_max)
+            in_y = (centers_b[..., 1] >= y_min) & (centers_b[..., 1] <= y_max)
+            blob = blob * (valid & in_x & in_y).float().unsqueeze(-1)
+            maps.append(torch.clamp(blob.max(dim=1).values, 0.0, 1.0))
+        return torch.cat(maps, dim=-1)
+
     def _get_observations(self) -> dict:
         current_bev = self._build_radar_bev_observation()
         self._update_radar_bev_history(current_bev)
@@ -1789,6 +2217,12 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if self.radar_bev_velocity_history_enabled:
             obs_parts.append(self._get_radar_bev_velocity_history_flat())
         obs_parts.append(self._build_waypoint_observation())
+
+        if bool(getattr(self.cfg, "radar_bev_append_pose", False)):
+            obs_parts.append(self._build_pose_tail_observation())
+
+        if bool(getattr(self.cfg, "radar_bev_oracle_tail", False)):
+            obs_parts.append(self._build_oracle_future_maps())
 
         obs = torch.cat(obs_parts, dim=-1)
         return {"policy": obs}
@@ -1838,11 +2272,16 @@ class Go2AvoidanceEnv(DirectRLEnv):
         obstacle_considered = (~is_baseline) & self.obstacle_active
         logical_radius = self.obstacle_radius_buf
         obstacle_clearance = dist_to_obstacle - logical_radius - float(self.cfg.robot_safe_radius)
-        collision_distance = logical_radius + float(self.cfg.robot_safe_radius) * 0.5
+        if bool(getattr(self.cfg, "use_geometric_collision", False)):
+            collision_distance = float(self.cfg.obstacle_physical_radius) + float(self.cfg.robot_collision_radius)
+        else:
+            collision_distance = logical_radius + float(self.cfg.robot_safe_radius) * 0.5
 
         collision = obstacle_considered & (dist_to_obstacle < collision_distance)
         if bool(getattr(self, "multi_dynamic_enabled", False)):
             collision = collision | self._compute_multi_dynamic_collision(root_pos)
+        if bool(getattr(self.cfg, "distractor_enabled", False)):
+            collision = collision | self._compute_distractor_collision(root_pos)
         too_close_dist = logical_radius + float(self.cfg.safety_margin) + float(self.cfg.robot_safe_radius)
         too_close = obstacle_considered & (dist_to_obstacle < too_close_dist)
 
@@ -1910,6 +2349,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_EARLY)
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_LATE)
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_INTRUDE_STOP)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_HEADON_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_CURVE_RANDOM)
         )
         dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
         near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
@@ -2026,8 +2469,23 @@ class Go2AvoidanceEnv(DirectRLEnv):
         dynamic_escape_stop_penalty = (
             dynamic_escape_state & stop_selected & far_from_goal_for_action_shaping
         ).float()
+        # RELAXED forward-into-hazard: original gate (dynamic_escape_state) rarely fired,
+        # so charging into a close obstacle went unpunished. Add a distance trigger:
+        # obstacle ahead (along_goal>0), within forward_hazard_reach of the surface,
+        # robot picking forward. Penalises risky "rush before the obstacle" directly.
+        _fh_reach = float(getattr(self.cfg, "forward_hazard_reach", 1.0))
+        _fh_obs_r = float(getattr(self.cfg, "obstacle_physical_radius", 0.35))
+        _fh_rob_r = float(getattr(self.cfg, "robot_collision_radius", 0.30))
+        _fh_surface = dist_to_obstacle - _fh_obs_r - _fh_rob_r
+        _fh_relaxed_gate = (
+            obstacle_considered
+            & (obstacle_along_goal > 0.0)
+            & (_fh_surface < _fh_reach)
+        )
         dynamic_forward_into_hazard_penalty = (
-            dynamic_escape_state & forward_selected & far_from_goal_for_action_shaping
+            (dynamic_escape_state | _fh_relaxed_gate)
+            & forward_selected
+            & far_from_goal_for_action_shaping
         ).float()
 
         # Smooth dynamic escape risk.
@@ -2191,7 +2649,17 @@ class Go2AvoidanceEnv(DirectRLEnv):
         road_edge_start = road_half_width - road_edge_margin
 
         road_edge_excess = torch.clamp(torch.abs(local_y) - road_edge_start, min=0.0) / road_edge_margin
-        road_edge_soft_penalty = torch.square(torch.clamp(road_edge_excess, min=0.0, max=2.0))
+        # Edge penalty shape: the square() form makes a steep cliff near the boundary.
+        # Combined with the hard out-of-road termination and the squared centerline
+        # penalty, PPO updates could overshoot the cliff and the huge negative reward
+        # (~-3000 vs ~+170 normal) blew up the gradient direction -> training collapse
+        # (all envs off-road) that took ~750 iter to self-heal. Linear shaping keeps the
+        # boundary pressure but removes the cliff so training stays stable.
+        _edge_clamped = torch.clamp(road_edge_excess, min=0.0, max=2.0)
+        if bool(getattr(self.cfg, "smooth_edge_penalty_enabled", False)):
+            road_edge_soft_penalty = _edge_clamped
+        else:
+            road_edge_soft_penalty = torch.square(_edge_clamped)
 
         near_left_road_edge = local_y > road_edge_start
         near_right_road_edge = local_y < -road_edge_start
@@ -2218,7 +2686,12 @@ class Go2AvoidanceEnv(DirectRLEnv):
         straight_clear_yaw_penalty = (
             straight_clear_state & yaw_non_neutral_selected
         ).float()
-        straight_clear_centerline_penalty = straight_clear_state.float() * torch.square(local_y)
+        # Centerline penalty: square(local_y) also grows steeply with offset. Under the
+        # smooth-edge flag use |local_y| (linear) so it does not add to the cliff.
+        if bool(getattr(self.cfg, "smooth_edge_penalty_enabled", False)):
+            straight_clear_centerline_penalty = straight_clear_state.float() * torch.abs(local_y)
+        else:
+            straight_clear_centerline_penalty = straight_clear_state.float() * torch.square(local_y)
 
         avoidance_zone_state = (
             (~near_goal_for_stop)
@@ -2497,11 +2970,16 @@ class Go2AvoidanceEnv(DirectRLEnv):
         dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
         is_baseline = self.scenario_ids == SCENARIO_BASELINE
         obstacle_considered = (~is_baseline) & self.obstacle_active
-        collision_distance = self.obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
+        if bool(getattr(self.cfg, "use_geometric_collision", False)):
+            collision_distance = float(self.cfg.obstacle_physical_radius) + float(self.cfg.robot_collision_radius)
+        else:
+            collision_distance = self.obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
 
         collision = obstacle_considered & (dist_to_obstacle < collision_distance)
         if bool(getattr(self, "multi_dynamic_enabled", False)):
             collision = collision | self._compute_multi_dynamic_collision(root_pos)
+        if bool(getattr(self.cfg, "distractor_enabled", False)):
+            collision = collision | self._compute_distractor_collision(root_pos)
 
         local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
         hard_road_half_width = self.cfg.road_width * 0.5
@@ -2545,7 +3023,18 @@ class Go2AvoidanceEnv(DirectRLEnv):
         fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
         in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
 
-        terminated = reached_goal | ((collision | termination_out_of_road | fall_down) & (~in_grace))
+        # Collision must terminate IMMEDIATELY (no grace): a real hit is a hard
+        # failure, and grace-exempting it lets early collisions go unreset. Only the
+        # settle-in artifacts (out-of-road / fall right after reset) keep the grace.
+        terminated = reached_goal | collision | ((termination_out_of_road | fall_down) & (~in_grace))
+        import os as _os
+        if _os.environ.get("HISAF_COLLISION_DEBUG", "0") == "1":
+            _dmin = dist_to_obstacle.min().item()
+            _cd = collision_distance if isinstance(collision_distance, float) else collision_distance.min().item()
+            _ncol = int(collision.sum().item())
+            _nterm = int(terminated.sum().item())
+            print(f"[COLDBG] min_dist={_dmin:.3f} collision_dist={_cd:.3f} n_collision={_ncol} n_terminated={_nterm} obstacle_active={int(self.obstacle_active.sum().item())}")
+
         time_out = self.episode_length_buf >= self.max_episode_length - 1
 
         success_road_tolerance = torch.full_like(
@@ -2624,6 +3113,11 @@ class Go2AvoidanceEnv(DirectRLEnv):
         log["episode/fall_rate"] = (fall_down.float() * done_float).sum() / denom
         log["episode/timeout_rate"] = (time_out.float() * done_float).sum() / denom
         log["episode/mean_goal_dist_on_done"] = (goal_dist * done_float).sum() / denom
+        if hasattr(self, "_log_danger_mean"):
+            log["reward/danger_mean"] = self._log_danger_mean
+            log["reward/danger_moving_mean"] = self._log_danger_mov_mean
+            log["reward/danger_distractor_mean"] = self._log_danger_dis_mean
+            log["reward/progress_scale_mean"] = self._log_progress_scale_mean
 
         return terminated, time_out
 
@@ -2728,6 +3222,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_active[env_ids] = False
         self.obstacle_spawn_timer[env_ids] = 0.0
         self.obstacle_radius_buf[env_ids] = self._sample_obstacle_radius(len(env_ids))
+        self._reset_distractors(env_ids)
 
         center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
         if len(center_ids) > 0:
@@ -2854,7 +3349,9 @@ class Go2AvoidanceEnv(DirectRLEnv):
         return low + torch.rand(n, device=self.device) * (high - low)
 
     def _sample_pair_radius(self, n: int) -> torch.Tensor:
-        return self._sample_pair_uniform(n, float(self.cfg.obstacle_radius_min), float(self.cfg.obstacle_radius_max))
+        # FIXED physical radius (see _sample_obstacle_radius).
+        return torch.full((n,), float(self.cfg.obstacle_radius), device=self.device)
+        # return self._sample_pair_uniform(n, float(self.cfg.obstacle_radius_min), float(self.cfg.obstacle_radius_max))
 
     def _sample_pair_spawn_delay(self, n: int) -> torch.Tensor:
         return self._sample_pair_uniform(
@@ -2864,9 +3361,13 @@ class Go2AvoidanceEnv(DirectRLEnv):
         )
 
     def _sample_obstacle_radius(self, n: int) -> torch.Tensor:
-        r_min = float(self.cfg.obstacle_radius_min)
-        r_max = float(self.cfg.obstacle_radius_max)
-        return r_min + torch.rand(n, device=self.device) * (r_max - r_min)
+        # FIXED physical radius: IsaacLab cannot rescale a rigid body's collider at
+        # runtime, so the physical cylinder is fixed at obstacle_radius (0.35) and the
+        # raycaster/collision/danger all key off that same value.
+        return torch.full((n,), float(self.cfg.obstacle_radius), device=self.device)
+        # r_min = float(self.cfg.obstacle_radius_min)
+        # r_max = float(self.cfg.obstacle_radius_max)
+        # return r_min + torch.rand(n, device=self.device) * (r_max - r_min)
 
     def _set_obstacle_far_away(self, env_ids: torch.Tensor):
         self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
@@ -2877,6 +3378,88 @@ class Go2AvoidanceEnv(DirectRLEnv):
         self.obstacle_active[env_ids] = False
         if hasattr(self, "multi_obstacle_pos_w"):
             self._set_multi_obstacles_far_away(env_ids)
+
+    def _compute_distractor_collision(self, root_pos):
+        if not bool(getattr(self.cfg, "distractor_enabled", False)):
+            return torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        rob_xy = root_pos[:, :2].unsqueeze(1)
+        dis_xy = self.distractor_pos_w[:, :, :2]
+        dist = torch.norm(dis_xy - rob_xy, dim=-1)
+        if bool(getattr(self.cfg, "use_geometric_collision", False)):
+            hit_r = float(getattr(self.cfg, "distractor_physical_radius", 0.30)) + float(self.cfg.robot_collision_radius)
+        else:
+            hit_r = float(getattr(self.cfg, "distractor_radius", 0.30)) + float(self.cfg.robot_safe_radius) * 0.5
+        hit = self.distractor_active & (dist < hit_r)
+        return hit.any(dim=1)
+
+    def _reset_distractors(self, env_ids):
+        if not bool(getattr(self.cfg, "distractor_enabled", False)):
+            return
+        n = len(env_ids)
+        if n == 0:
+            return
+        dev = self.device
+        cmax = int(getattr(self.cfg, "distractor_count_per_side_max", 3))
+        y_lo = float(getattr(self.cfg, "distractor_y_abs_min", 2.1))
+        y_hi = float(getattr(self.cfg, "distractor_y_abs_max", 2.3))
+        x_lo = float(getattr(self.cfg, "distractor_x_min", 0.5))
+        x_hi = float(getattr(self.cfg, "distractor_x_max", 7.5))
+        origins = self.scene.env_origins[env_ids]
+        far = origins.unsqueeze(1).repeat(1, 6, 1) + torch.tensor([100.0, 100.0, 0.35], device=dev)
+        self.distractor_pos_w[env_ids] = far
+        self.distractor_active[env_ids] = False
+        for side_idx, sign in enumerate((1.0, -1.0)):
+            base = side_idx * cmax
+            active_count = torch.randint(0, cmax + 1, (n,), device=dev)
+            for k in range(cmax):
+                slot = base + k
+                is_active = (k < active_count)
+                xr = torch.rand(n, device=dev) * (x_hi - x_lo) + x_lo
+                yr = sign * (torch.rand(n, device=dev) * (y_hi - y_lo) + y_lo)
+                pos = origins.clone()
+                pos[:, 0] = origins[:, 0] + xr
+                pos[:, 1] = origins[:, 1] + yr
+                pos[:, 2] = origins[:, 2] + float(getattr(self.cfg, "distractor_radius", 0.30)) + 0.05
+                sel = torch.nonzero(is_active, as_tuple=False).squeeze(-1)
+                if len(sel) > 0:
+                    gids = env_ids[sel]
+                    self.distractor_pos_w[gids, slot] = pos[sel]
+                    self.distractor_active[gids, slot] = True
+        if os.environ.get("HISAF_DISTRACTOR_DEBUG", "0") == "1":
+            _n_active = int(self.distractor_active[env_ids].sum().item())
+            _e0 = env_ids[0]
+            _act0 = self.distractor_active[_e0]
+            _pos0 = self.distractor_pos_w[_e0] - self.scene.env_origins[_e0]
+            print(f"[HiSAF][DISTRACTOR] total_active={_n_active} over {len(env_ids)} envs; env0 active_slots={_act0.nonzero().squeeze(-1).tolist()}")
+            for _sl in _act0.nonzero().squeeze(-1).tolist():
+                print(f"    env0 slot{_sl}: local_xy=({_pos0[_sl,0]:.2f},{_pos0[_sl,1]:.2f})")
+        self._sync_distractors_to_sim(env_ids)
+
+    def _sync_distractors_to_sim(self, env_ids):
+        if not bool(getattr(self.cfg, "distractor_enabled", False)):
+            return
+        if not hasattr(self, "distractors") or len(self.distractors) == 0:
+            return
+        for slot, dobj in enumerate(self.distractors):
+            root_state = dobj.data.default_root_state[env_ids].clone()
+            root_state[:, 0:3] = self.distractor_pos_w[env_ids, slot]
+            if os.environ.get("HISAF_DISTRACTOR_CENTER_TEST", "0") == "1":
+                # TEST: force distractor to road centre (relative y=0) to check if it is
+                # merely outside the camera view / BEV window at the road edge.
+                root_state[:, 0] = self.scene.env_origins[env_ids, 0] + 3.0 + slot * 0.4
+                root_state[:, 1] = self.scene.env_origins[env_ids, 1] + 0.0
+                root_state[:, 2] = 0.35
+            root_state[:, 3:7] = torch.tensor((1.0, 0.0, 0.0, 0.0), device=self.device)
+            root_state[:, 7:13] = 0.0
+            dobj.write_root_pose_to_sim(root_state[:, 0:7], env_ids)
+            dobj.write_root_velocity_to_sim(root_state[:, 7:13], env_ids)
+            if os.environ.get("HISAF_DISTRACTOR_DEEP_DEBUG", "0") == "1" and slot == 3:
+                _want = root_state[0, 0:3]
+                _got = dobj.data.root_pos_w[env_ids[0]]
+                _origin = self.scene.env_origins[env_ids[0]]
+                print(f"[DEEP] slot3 env0: WANT_world=({_want[0]:.2f},{_want[1]:.2f},{_want[2]:.2f}) "
+                      f"GOT_sim_root_pos=({_got[0]:.2f},{_got[1]:.2f},{_got[2]:.2f}) origin=({_origin[0]:.2f},{_origin[1]:.2f})")
+                print(f"[DEEP] slot3 prim_path check: dobj has {dobj.num_instances} instances")
 
     def _apply_debug_force_obstacle_local_xy(self, env_ids: torch.Tensor):
         """Optional debug override for obstacle local x/y.
@@ -3099,9 +3682,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
     def _respawn_dynamic_obstacles(self, env_ids: torch.Tensor):
         """Spawn one-way dynamic crossing obstacles.
 
-        Scenario 3: mirrored left/right pairs.
-        Scenario 4: force left-coming obstacle for debug.
-        Scenario 5: force right-coming obstacle for debug.
+        Scenario 3: mirrored left/right pairs (constant speed).
+        Scenario 4: mirrored lateral crosser with signed acceleration.
+        Scenario 5: mirrored diagonal crosser (collision-point anchored) with
+            signed acceleration.
         """
         n = len(env_ids)
         if n == 0:
@@ -3121,11 +3705,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
                 float(self.cfg.dynamic_obstacle_max_speed),
             )
             side = self._mirror_signs(n)
-
-            # Override side for single-side debug scenarios.
-            scenario_local = self.scenario_ids[env_ids]
-            side = torch.where(scenario_local == SCENARIO_DYNAMIC_LEFT, torch.ones_like(side), side)
-            side = torch.where(scenario_local == SCENARIO_DYNAMIC_RIGHT, -torch.ones_like(side), side)
+            # Scenarios 4/5 are accelerating variants and keep mirrored random
+            # sides (old single-side debug override removed).
             # Scenario 8 keeps mirrored random side, but gets extra algorithmic risk reward.
         else:
             self.obstacle_radius_buf[env_ids] = self._sample_obstacle_radius(n)
@@ -3133,6 +3714,20 @@ class Go2AvoidanceEnv(DirectRLEnv):
             speed_pair = None
             side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
 
+        # Scenario 15 (INTRUDE_STOP): exact left/right balance + random stop-y mid-road.
+        intrude_mask = scenario_local == SCENARIO_DYNAMIC_INTRUDE_STOP
+        if torch.any(intrude_mask):
+            m = int(intrude_mask.sum().item())
+            side = side.clone()
+            intrude_side = self._mirror_signs(m)
+            side[intrude_mask] = intrude_side
+            # Stop-y is on the SAME side the obstacle intrudes from (sign follows side),
+            # magnitude in [lo, hi] so it halts between mid-road and its own lane, never
+            # teleporting across the centre line. Left/right balance -> full-road coverage.
+            stop_hi = float(getattr(self.cfg, 'intrude_stop_y_abs_max', 1.5))
+            stop_lo = float(getattr(self.cfg, 'intrude_stop_y_abs_min', 0.3))
+            stop_mag = torch.rand(m, device=self.device) * (stop_hi - stop_lo) + stop_lo
+            self.obstacle_stop_y[env_ids[intrude_mask]] = intrude_side * stop_mag
         spawn_y_abs = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_spawn_y_margin)
         y = side * spawn_y_abs
 
@@ -3201,6 +3796,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if torch.any(late_mask):
             x[late_mask] = float(self.cfg.dynamic_transfer_late_x)
 
+        # Scenario 16/17 spawn is derived from a fixed collision point below (after
+        # velocities are known), so no ahead-spawn override is needed here anymore.
         self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
         self.obstacle_pos_w[env_ids, 0] += x
         self.obstacle_pos_w[env_ids, 1] += y
@@ -3213,6 +3810,196 @@ class Go2AvoidanceEnv(DirectRLEnv):
         if torch.any(diag_mask):
             diag_ratio = float(self.cfg.dynamic_transfer_diagonal_x_speed_ratio)
             self.obstacle_vel_w[env_ids[diag_mask], 0] = -side[diag_mask] * speed[diag_mask] * diag_ratio
+
+        # Scenario 16 (DIAGONAL_RANDOM): collision-point-anchored diagonal intrusion.
+        # Fix for the geometry bug where changing only the velocity direction (keeping the
+        # side spawn) let the obstacle drift away in x and never actually reach the robot's
+        # path -> fake-high success. Now we sample a collision point P inside a small disc at
+        # road centre (x=4, y=0, radius 0.5) that the robot MUST traverse, pick a random
+        # intrusion angle (+ mirror for left/right), and back-solve the spawn so the obstacle
+        # passes exactly through P as it crosses the centre line.
+        rand_diag_mask = (scenario_local == SCENARIO_DYNAMIC_DIAGONAL_RANDOM) | (
+            scenario_local == SCENARIO_DYNAMIC_RIGHT
+        )
+        if torch.any(rand_diag_mask):
+            md = int(rand_diag_mask.sum().item())
+            _pi = 3.141592653589793
+            a_lo = float(self.cfg.diagonal_random_angle_min_deg) * _pi / 180.0
+            a_hi = float(self.cfg.diagonal_random_angle_max_deg) * _pi / 180.0
+            theta = torch.rand(md, device=self.device) * (a_hi - a_lo) + a_lo
+            # Collision point in disc(centre=(4,0), r=0.5); sqrt(u) for uniform-in-disc.
+            cx = float(getattr(self.cfg, "scn_collision_center_x", 4.0))
+            cy = float(getattr(self.cfg, "scn_collision_center_y", 0.0))
+            cr = float(getattr(self.cfg, "scn_collision_radius", 0.5))
+            rr = torch.sqrt(torch.rand(md, device=self.device)) * cr
+            ang = torch.rand(md, device=self.device) * (2.0 * _pi)
+            px = cx + rr * torch.cos(ang)
+            py = cy + rr * torch.sin(ang)
+            # Mirror left/right entry side; x-drift direction also mirrored (paired look).
+            side_d = self._mirror_signs(md)
+            x_dir = self._mirror_signs(md)
+            speed_d = speed[rand_diag_mask]
+            vy = -side_d * speed_d * torch.cos(theta)
+            vx = x_dir * speed_d * torch.sin(theta)
+            # Back-solve spawn: obstacle starts at the ROAD EDGE (|y|=road_width/2 on side_d,
+            # i.e. no outside margin) so the start->collision distance is shorter and the robot
+            # has less reaction time. It reaches the centre line height py after time T; the
+            # y-crossing distance is (edge_y - |py|); T = that / |vy|. Then start_x = px - vx*T
+            # so the obstacle passes exactly through (px, py).
+            edge_y = float(self.cfg.road_width) * 0.5
+            t_center = (edge_y - torch.abs(py)) / torch.clamp(torch.abs(vy), min=1e-3)
+            start_y = side_d * edge_y
+            start_x = px - vx * t_center
+            start_x = torch.clamp(start_x, min=x_min, max=x_max)
+            self.obstacle_pos_w[env_ids[rand_diag_mask], 0] = self.scene.env_origins[env_ids[rand_diag_mask], 0] + start_x
+            self.obstacle_pos_w[env_ids[rand_diag_mask], 1] = self.scene.env_origins[env_ids[rand_diag_mask], 1] + start_y
+            self.obstacle_vel_w[env_ids[rand_diag_mask], 1] = vy
+            self.obstacle_vel_w[env_ids[rand_diag_mask], 0] = vx
+
+        # Scenario 17 (HEADON_RANDOM): collision-point-anchored head-on intrusion. Same
+        # fixed collision disc (x=4, y=0, r=0.5) the robot must traverse, but the motion axis
+        # is longitudinal: angle phi from the -x (facing-robot) axis in [20,50] deg -> vx
+        # dominant (toward robot), vy minor (mirrored lateral). The spawn is back-solved so
+        # the obstacle, starting AHEAD of P, passes through P while approaching head-on.
+        headon_vmask = scenario_local == SCENARIO_DYNAMIC_HEADON_RANDOM
+        if torch.any(headon_vmask):
+            mh2 = int(headon_vmask.sum().item())
+            _pi = 3.141592653589793
+            p_lo = float(self.cfg.headon_random_angle_min_deg) * _pi / 180.0
+            p_hi = float(self.cfg.headon_random_angle_max_deg) * _pi / 180.0
+            phi = torch.rand(mh2, device=self.device) * (p_hi - p_lo) + p_lo
+            cx = float(getattr(self.cfg, "scn_collision_center_x", 4.0))
+            cy = float(getattr(self.cfg, "scn_collision_center_y", 0.0))
+            cr = float(getattr(self.cfg, "scn_collision_radius", 0.5))
+            rr = torch.sqrt(torch.rand(mh2, device=self.device)) * cr
+            ang = torch.rand(mh2, device=self.device) * (2.0 * _pi)
+            px = cx + rr * torch.cos(ang)
+            py = cy + rr * torch.sin(ang)
+            y_dir = self._mirror_signs(mh2)
+            speed_h = speed[headon_vmask]
+            vx = -speed_h * torch.cos(phi)          # head-on: toward -x
+            vy = y_dir * speed_h * torch.sin(phi)   # minor lateral
+            # Back-solve spawn AHEAD of P: obstacle starts at x = px + ahead, travels -x, and
+            # reaches px after T = ahead / |vx|; start_y = py - vy*T so it hits py at px.
+            ahead = float(getattr(self.cfg, "headon_spawn_ahead", 2.5))
+            t_center = ahead / torch.clamp(torch.abs(vx), min=1e-3)
+            start_x = px + ahead
+            start_y = py - vy * t_center
+            start_x = torch.clamp(start_x, min=x_min, max=float(self.cfg.goal_x) - 0.3)
+            start_y = torch.clamp(start_y, min=-spawn_y_abs, max=spawn_y_abs)
+            self.obstacle_pos_w[env_ids[headon_vmask], 0] = self.scene.env_origins[env_ids[headon_vmask], 0] + start_x
+            self.obstacle_pos_w[env_ids[headon_vmask], 1] = self.scene.env_origins[env_ids[headon_vmask], 1] + start_y
+            self.obstacle_vel_w[env_ids[headon_vmask], 0] = vx
+            self.obstacle_vel_w[env_ids[headon_vmask], 1] = vy
+
+        # Scenario 18 (CURVE_RANDOM): collision-point-anchored CURVED crosser.
+        # Arrival state at the shared collision disc is sampled scenario-16 style;
+        # the spawn is back-solved ALONG THE ARC to the entry road edge on a
+        # discrete backward time grid (robust to the non-monotone y(t) of arcs).
+        # Arcs that never reach the edge fall back to the straight kappa=0 spawn.
+        curve_mask = scenario_local == SCENARIO_DYNAMIC_CURVE_RANDOM
+        self.obstacle_curvature[env_ids] = 0.0
+        self.obstacle_curve_ttl[env_ids] = 0.0
+        if torch.any(curve_mask):
+            mc = int(curve_mask.sum().item())
+            _pi = 3.141592653589793
+            a_lo = float(getattr(self.cfg, "curve_arrival_angle_min_deg", 20.0)) * _pi / 180.0
+            a_hi = float(getattr(self.cfg, "curve_arrival_angle_max_deg", 50.0)) * _pi / 180.0
+            theta = torch.rand(mc, device=self.device) * (a_hi - a_lo) + a_lo
+            cx = float(getattr(self.cfg, "scn_collision_center_x", 4.0))
+            cy = float(getattr(self.cfg, "scn_collision_center_y", 0.0))
+            cr = float(getattr(self.cfg, "scn_collision_radius", 0.5))
+            rr = torch.sqrt(torch.rand(mc, device=self.device)) * cr
+            ang = torch.rand(mc, device=self.device) * (2.0 * _pi)
+            px = cx + rr * torch.cos(ang)
+            py = cy + rr * torch.sin(ang)
+            side_c = self._mirror_signs(mc)
+            x_dir = self._mirror_signs(mc)
+            k_sign = self._mirror_signs(mc)
+            k_lo = float(getattr(self.cfg, "curve_abs_kappa_min", 0.15))
+            k_hi = float(getattr(self.cfg, "curve_abs_kappa_max", 0.50))
+            kappa = k_sign * (torch.rand(mc, device=self.device) * (k_hi - k_lo) + k_lo)
+            speed_c = speed[curve_mask]
+            vy_p = -side_c * speed_c * torch.cos(theta)
+            vx_p = x_dir * speed_c * torch.sin(theta)
+            th_p = torch.atan2(vy_p, vx_p)
+            edge_y = float(self.cfg.road_width) * 0.5
+            t_grid = torch.linspace(0.0, 4.0, 80, device=self.device)
+
+            def _first_edge_crossing(k_signed):
+                om_ = speed_c * k_signed
+                ik_ = 1.0 / k_signed
+                ccy_ = py + ik_ * torch.cos(th_p)
+                th_b_ = th_p.unsqueeze(1) - om_.unsqueeze(1) * t_grid.unsqueeze(0)
+                posy_ = ccy_.unsqueeze(1) - ik_.unsqueeze(1) * torch.cos(th_b_)
+                bey = (posy_ * side_c.unsqueeze(1)) >= edge_y
+                bey[:, 0] = False
+                return bey.any(dim=1), torch.argmax(bey.to(torch.int8), dim=1)
+
+            # Try the sampled curvature sign first; arcs curling away from the
+            # entry edge retry with the mirrored sign (offline check: straight
+            # fallback rate 39% -> 0%, median spawn->P turn ~41 deg).
+            has_a, idx_a = _first_edge_crossing(kappa)
+            has_b, idx_b = _first_edge_crossing(-kappa)
+            use_b = (~has_a) & has_b
+            kappa = torch.where(use_b, -kappa, kappa)
+            has = has_a | has_b
+            first_idx = torch.where(use_b, idx_b, idx_a)
+            t_spawn = t_grid[first_idx]
+            omega = speed_c * kappa
+            inv_k = 1.0 / kappa
+            ccx = px - inv_k * torch.sin(th_p)
+            ccy = py + inv_k * torch.cos(th_p)
+            th_s = th_p - omega * t_spawn
+            sx = ccx + inv_k * torch.sin(th_s)
+            sy = ccy - inv_k * torch.cos(th_s)
+            svx = speed_c * torch.cos(th_s)
+            svy = speed_c * torch.sin(th_s)
+            t_lin = (edge_y - torch.abs(py)) / torch.clamp(torch.abs(vy_p), min=1e-3)
+            sx = torch.where(has, sx, px - vx_p * t_lin)
+            sy = torch.where(has, sy, side_c * edge_y)
+            svx = torch.where(has, svx, vx_p)
+            svy = torch.where(has, svy, vy_p)
+            kappa = torch.where(has, kappa, torch.zeros_like(kappa))
+            t_used = torch.where(has, t_spawn, t_lin)
+            sx = torch.clamp(sx, min=x_min, max=x_max)
+            sy = torch.clamp(sy, min=-edge_y, max=edge_y)
+            g = env_ids[curve_mask]
+            self.obstacle_pos_w[g, 0] = self.scene.env_origins[g, 0] + sx
+            self.obstacle_pos_w[g, 1] = self.scene.env_origins[g, 1] + sy
+            self.obstacle_vel_w[g, 0] = svx
+            self.obstacle_vel_w[g, 1] = svy
+            self.obstacle_curvature[g] = kappa
+            ttl_margin = float(getattr(self.cfg, "curve_lifetime_margin_s", 2.0))
+            self.obstacle_curve_ttl[g] = t_used + ttl_margin
+
+        # Scenarios 4/5: signed acceleration + spawn speed rescale by sign.
+        self.obstacle_accel[env_ids] = 0.0
+        accel_mask = (scenario_local == SCENARIO_DYNAMIC_LEFT) | (
+            scenario_local == SCENARIO_DYNAMIC_RIGHT
+        )
+        if torch.any(accel_mask):
+            ma = int(accel_mask.sum().item())
+            a_lo = float(getattr(self.cfg, "dynamic_accel_abs_min", 0.30))
+            a_hi = float(getattr(self.cfg, "dynamic_accel_abs_max", 0.60))
+            acc_mag = torch.rand(ma, device=self.device) * (a_hi - a_lo) + a_lo
+            acc_sign = torch.where(
+                torch.rand(ma, device=self.device) > 0.5,
+                torch.ones(ma, device=self.device),
+                -torch.ones(ma, device=self.device),
+            )
+            self.obstacle_accel[env_ids[accel_mask]] = acc_sign * acc_mag
+            slow_lo = float(getattr(self.cfg, "dynamic_accel_spawn_slow_min", 0.40))
+            slow_hi = float(getattr(self.cfg, "dynamic_accel_spawn_slow_max", 0.80))
+            fast_lo = float(getattr(self.cfg, "dynamic_accel_spawn_fast_min", 1.30))
+            fast_hi = float(getattr(self.cfg, "dynamic_accel_spawn_fast_max", 1.90))
+            spawn_slow = torch.rand(ma, device=self.device) * (slow_hi - slow_lo) + slow_lo
+            spawn_fast = torch.rand(ma, device=self.device) * (fast_hi - fast_lo) + fast_lo
+            spawn_spd = torch.where(acc_sign > 0, spawn_slow, spawn_fast)
+            g_ids = env_ids[accel_mask]
+            v_xy0 = self.obstacle_vel_w[g_ids, :2]
+            cur_spd = torch.norm(v_xy0, dim=-1).clamp_min(1.0e-6)
+            self.obstacle_vel_w[g_ids, :2] = v_xy0 * (spawn_spd / cur_spd).unsqueeze(-1)
 
         self.obstacle_active[env_ids] = True
         self._apply_debug_force_obstacle_local_xy(env_ids)
@@ -3231,15 +4018,60 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_EARLY)
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_LATE)
             | (self.scenario_ids == SCENARIO_DYNAMIC_TRANSFER_DIAGONAL)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_INTRUDE_STOP)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_HEADON_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_CURVE_RANDOM)
         )
 
         active_dynamic = is_dynamic & self.obstacle_active
         if torch.any(active_dynamic):
+            curve_active = active_dynamic & (self.obstacle_curvature != 0.0)
+            if torch.any(curve_active):
+                v_xy = self.obstacle_vel_w[curve_active, :2]
+                spd_c = torch.norm(v_xy, dim=-1).clamp_min(1.0e-6)
+                dth = spd_c * self.obstacle_curvature[curve_active] * dt
+                cs, sn = torch.cos(dth), torch.sin(dth)
+                self.obstacle_vel_w[curve_active, 0] = cs * v_xy[:, 0] - sn * v_xy[:, 1]
+                self.obstacle_vel_w[curve_active, 1] = sn * v_xy[:, 0] + cs * v_xy[:, 1]
+                self.obstacle_curve_ttl[curve_active] -= dt
+            accel_active = active_dynamic & (self.obstacle_accel != 0.0)
+            if torch.any(accel_active):
+                v_xy = self.obstacle_vel_w[accel_active, :2]
+                spd = torch.norm(v_xy, dim=-1).clamp_min(1.0e-6)
+                v_lo = float(getattr(self.cfg, "dynamic_accel_speed_min", 0.30))
+                v_hi = float(getattr(self.cfg, "dynamic_accel_speed_max", 2.00))
+                new_spd = torch.clamp(spd + self.obstacle_accel[accel_active] * dt, min=v_lo, max=v_hi)
+                self.obstacle_vel_w[accel_active, :2] = v_xy * (new_spd / spd).unsqueeze(-1)
             self.obstacle_pos_w[active_dynamic] += self.obstacle_vel_w[active_dynamic] * dt
 
             local_y = self.obstacle_pos_w[:, 1] - self.scene.env_origins[:, 1]
+            # Scenario 15: halt intruder at its stop-y and keep it as a static blocker.
+            intrude = active_dynamic & (self.scenario_ids == SCENARIO_DYNAMIC_INTRUDE_STOP)
+            if torch.any(intrude):
+                # Obstacle intrudes from |local_y|=spawn toward the centre; it has reached
+                # its stop point once local_y has passed stop_y in the direction of travel.
+                same_side = local_y * self.obstacle_stop_y >= 0.0
+                reached = intrude & same_side & (torch.abs(local_y) <= torch.abs(self.obstacle_stop_y))
+                overshoot = intrude & (~same_side)
+                reached = reached | overshoot
+                if torch.any(reached):
+                    self.obstacle_pos_w[reached, 1] = self.scene.env_origins[reached, 1] + self.obstacle_stop_y[reached]
+                    self.obstacle_vel_w[reached] = 0.0
             exit_y = float(self.cfg.road_width) * 0.5 + float(self.cfg.dynamic_obstacle_exit_y_margin)
-            left_scene = active_dynamic & (torch.abs(local_y) > exit_y)
+            left_scene = active_dynamic & (torch.abs(local_y) > exit_y) & (self.scenario_ids != SCENARIO_DYNAMIC_INTRUDE_STOP)
+            # Scenario 17 (HEADON): obstacle travels head-on (-x). It also leaves the scene
+            # once it has passed behind the robot (local_x below a small threshold), since its
+            # lateral (y) motion may be too small to ever trigger the |y| exit condition.
+            local_x = self.obstacle_pos_w[:, 0] - self.scene.env_origins[:, 0]
+            headon_exit = active_dynamic & (self.scenario_ids == SCENARIO_DYNAMIC_HEADON_RANDOM) & (local_x < -0.5)
+            left_scene = left_scene | headon_exit
+            # Scenario 18 (CURVE): the arc may neither cross |y|>exit nor retreat in x;
+            # a spawn-derived time-to-live guarantees departure.
+            curve_exit = active_dynamic & (self.scenario_ids == SCENARIO_DYNAMIC_CURVE_RANDOM) & (
+                (self.obstacle_curve_ttl <= 0.0) | (local_x < -0.5)
+            )
+            left_scene = left_scene | curve_exit
 
             if torch.any(left_scene):
                 ids = torch.nonzero(left_scene, as_tuple=False).squeeze(-1)
@@ -3315,7 +4147,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
 
         rel_xy = self.multi_obstacle_pos_w[:, :, :2] - root_pos[:, None, :2]
         dist = torch.norm(rel_xy, dim=-1)
-        collision_distance = self.multi_obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
+        if bool(getattr(self.cfg, "use_geometric_collision", False)):
+            collision_distance = float(self.cfg.obstacle_physical_radius) + float(self.cfg.robot_collision_radius)
+        else:
+            collision_distance = self.multi_obstacle_radius_buf + float(self.cfg.robot_safe_radius) * 0.5
         collision_each = multi_mask[:, None] & self.multi_obstacle_active & (dist < collision_distance)
         return collision_each.any(dim=1)
 
@@ -3338,9 +4173,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
         # Per-obstacle independent randomization.
         # Shape: [num_reset_envs, num_obstacles]. Do not share radius/speed
         # between obstacles within the same scenario instance.
-        radius = float(self.cfg.obstacle_radius_min) + torch.rand((n, count_max), device=self.device) * (
-            float(self.cfg.obstacle_radius_max) - float(self.cfg.obstacle_radius_min)
-        )
+        # FIXED physical radius, mirroring _sample_obstacle_radius: IsaacLab
+        # cannot rescale a rigid body's collider at runtime, so the logical
+        # radius must equal the CylinderCfg radius the ray caster actually sees.
+        radius = torch.full((n, count_max), float(self.cfg.obstacle_radius), device=self.device)
         speed = float(self.cfg.dynamic_obstacle_min_speed) + torch.rand((n, count_max), device=self.device) * (
             float(self.cfg.dynamic_obstacle_max_speed) - float(self.cfg.dynamic_obstacle_min_speed)
         )
@@ -3526,3 +4362,462 @@ class Go2AvoidanceEnv(DirectRLEnv):
             f"spawn_timer={float(self.obstacle_spawn_timer[env_id].detach().cpu())}",
             f"waypoint={self.waypoint_features[env_id].detach().cpu().tolist()}",
         )
+
+
+@configclass
+class Go2AvoidanceVelHistoryStrongCollisionEnvCfg(Go2AvoidanceVelHistoryEnvCfg):
+    """VelHist variant with stronger anti-collision / anti-forward-into-hazard shaping.
+
+    With the 2ms self-collision locomotion prior, the dense progress reward (50 + 30)
+    overpowered the one-shot collision penalty (10), so the policy cut in front of a
+    still-passing obstacle. Raise only the danger-side penalties; progress side unchanged
+    to avoid an over-timid policy. Base weights untouched -> prior experiments reproducible.
+    """
+
+    reward_collision_weight = 35.0
+    reward_too_close_weight = 4.0
+    reward_dynamic_forward_into_hazard_penalty = 12.0
+
+
+@configclass
+class Go2AvoidanceVelHistoryYieldEscapeEnvCfg(Go2AvoidanceVelHistoryStrongCollisionEnvCfg):
+    """StrongCollision + stronger yield shaping + backward-escape for dynamic obstacles."""
+
+    reward_dynamic_backward_escape_enabled = True
+    reward_dynamic_time_side_weight = 12.0
+    reward_dynamic_time_side_approach_weight = 5.0
+    reward_dynamic_wrong_side_penalty_weight = 12.0
+    reward_dynamic_wrong_side_action_penalty = 2.0
+
+
+@configclass
+class Go2AvoidanceVelHistoryYieldEscapeFastEnvCfg(Go2AvoidanceVelHistoryYieldEscapeEnvCfg):
+    """YieldEscape + obstacle speed raised into the actually-interacting band [0.9,1.7]."""
+
+    dynamic_obstacle_min_speed = 0.90
+    dynamic_obstacle_max_speed = 1.70
+
+
+@configclass
+class Go2AvoidanceVelHistoryYieldEscapeFastIntrudeStopEnvCfg(Go2AvoidanceVelHistoryYieldEscapeFastEnvCfg):
+    """YieldEscapeFast + intrude-and-stop scenario (15) enabled for training."""
+
+    intrude_stop_y_abs_max = 1.5
+    enabled_scenarios = (
+        SCENARIO_STATIC_CENTER,
+        SCENARIO_STATIC_OFFSET,
+        SCENARIO_DYNAMIC_CROSSING,
+        SCENARIO_DYNAMIC_LEFT,
+        SCENARIO_DYNAMIC_RIGHT,
+        SCENARIO_STATIC_DANGER_START,
+        SCENARIO_CLEAR_STRAIGHT_STRICT,
+        SCENARIO_DYNAMIC_ALGO_RISK,
+        SCENARIO_DYNAMIC_INTRUDE_STOP,
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryYieldEscapeFasterIntrudeStopEnvCfg(Go2AvoidanceVelHistoryYieldEscapeFastIntrudeStopEnvCfg):
+    """IntrudeStop with obstacle speed widened to [0.9, 1.9] (mean 1.4) for denser interaction."""
+
+    dynamic_obstacle_min_speed = 0.90
+    dynamic_obstacle_max_speed = 1.90
+
+
+@configclass
+class Go2AvoidanceVelHistoryFasterIntrudeStopDistractorEnvCfg(Go2AvoidanceVelHistoryYieldEscapeFasterIntrudeStopEnvCfg):
+    """Faster+IntrudeStop plus grey road-shoulder distractor cylinders in the BEV."""
+
+    distractor_enabled = True
+
+
+@configclass
+class Go2AvoidanceVelHistoryFasterIntrudeStopDistractorGaussianBEVEnvCfg(Go2AvoidanceVelHistoryFasterIntrudeStopDistractorEnvCfg):
+    """32x32 float gaussian-diffusion BEV + all prior improvements. Run the model with
+    HISAF_MODEL_GRID_SIZE=32 so its BEV reshape/encoders match. obs = 12*32*32+12*3+2."""
+
+    radar_bev_grid_size = 32
+    radar_bev_gaussian_enabled = True
+    observation_space = 12326
+
+
+@configclass
+class Go2AvoidanceVelHistoryDangerActiveNoBackwardEnvCfg(Go2AvoidanceVelHistoryFasterIntrudeStopDistractorGaussianBEVEnvCfg):
+    """final8000-style clean reward + reliable collision + distractors + 32x32 gaussian
+    BEV, with the danger machinery ACTUALLY FIRING (relaxed gate + relaxed
+    forward-into-hazard). Backward-escape OFF (avoids cowering collapse); the robot
+    yields by slowing / stepping aside, and charging a close obstacle ahead is punished.
+    """
+
+    reward_danger_progress_decay_enabled = True
+    reward_danger_progress_decay = 0.5
+    danger_reach_moving = 0.5
+    forward_hazard_reach = 1.0
+    reward_dynamic_backward_escape_enabled = False
+
+
+
+
+@configclass
+class Go2AvoidanceVelHistoryDangerActiveStableEnvCfg(Go2AvoidanceVelHistoryDangerActiveNoBackwardEnvCfg):
+    """DangerActive + SMOOTH (linear) edge/centerline penalties. The squared edge and
+    centerline penalties formed a steep boundary cliff; combined with hard out-of-road
+    termination, PPO could overshoot it and the ~-3000 reward spike blew up the gradient
+    direction, collapsing all envs off-road (self-healed in ~750 iter, but the dip is an
+    unstable-training red flag for review). Linear shaping keeps boundary pressure without
+    the cliff, for a smooth monotone training curve.
+    """
+
+    smooth_edge_penalty_enabled = True
+
+
+@configclass
+class Go2AvoidanceVelHistoryGaussianBEVDangerDecayEnvCfg(Go2AvoidanceVelHistoryFasterIntrudeStopDistractorGaussianBEVEnvCfg):
+    """32x32 gaussian BEV + danger-gated progress decay (progress/goal scaled by
+    1 - danger*0.75 when the obstacle is closing from the front; full outside danger)."""
+
+    reward_danger_progress_decay_enabled = True
+    reward_danger_progress_decay = 0.5
+
+
+@configclass
+class Go2AvoidanceVelHistoryDangerDecayNoBackwardEscapeEnvCfg(Go2AvoidanceVelHistoryGaussianBEVDangerDecayEnvCfg):
+    """DangerDecay + reliable geometric collision, with the backward-escape incentive
+    DISABLED. The backward-escape gate made "retreat along the obstacle's approach"
+    a high-reward strategy, which collapsed into conservative cowering. Turning it off
+    (the robot yields by stopping / stepping aside, not fleeing backward) plus the now
+    correct collision detection (physical radius) is the clean baseline to retrain on.
+    """
+
+    reward_dynamic_backward_escape_enabled = False
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16DiagonalRandomEnvCfg(Go2AvoidanceVelHistoryDangerActiveStableEnvCfg):
+    """Scenario 16 (diagonal random OOD) play/eval config.
+    distractor_enabled is inherited (True) from the DangerActiveStable chain;
+    do NOT re-declare it here (re-declaring the distractor flag in a subclass
+    desynchronizes the associated distractor RigidObjectCfg under @configclass)."""
+    force_scenario = SCENARIO_DYNAMIC_DIAGONAL_RANDOM
+    dynamic_obstacle_min_speed = 1.6
+    dynamic_obstacle_max_speed = 1.8
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17HeadonRandomEnvCfg(Go2AvoidanceVelHistoryDangerActiveStableEnvCfg):
+    """Scenario 17 (head-on random OOD) play/eval config.
+    distractor_enabled is inherited (True); do NOT re-declare (see Scn16 note)."""
+    force_scenario = SCENARIO_DYNAMIC_HEADON_RANDOM
+    dynamic_obstacle_min_speed = 1.6
+    dynamic_obstacle_max_speed = 1.8
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn18CurveRandomEnvCfg(Go2AvoidanceVelHistoryDangerActiveStableEnvCfg):
+    """Scenario 18 (curved crosser, dynamics-OOD) play/eval config.
+    distractor_enabled is inherited (True); do NOT re-declare (see Scn16 note).
+    Default speed matches the training range so geometry/dynamics stay the only
+    out-of-distribution variables."""
+    force_scenario = SCENARIO_DYNAMIC_CURVE_RANDOM
+    dynamic_obstacle_min_speed = 0.9
+    dynamic_obstacle_max_speed = 1.9
+
+
+@configclass
+class Go2AvoidanceVelHistoryDangerActiveStablePoseEnvCfg(Go2AvoidanceVelHistoryDangerActiveStableEnvCfg):
+    """V5 training env: DangerActiveStable + raw pose tail (obs 12326 -> 12329).
+
+    The 3 extra dims [x - origin_x, y - origin_y, yaw] ride AFTER the waypoint;
+    policies slice states[:, :obs_dim_expected] so behavior-side inputs are
+    unchanged. Consumed only by HISAF_BEV_SUP_EGO_DECOUPLE=1 target warping.
+    """
+    radar_bev_append_pose = True
+    observation_space = 12329
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16DiagonalRandomPoseEnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomEnvCfg):
+    """Scn16 eval with pose tail (V5 ckpts carry 12329-dim preprocessor stats)."""
+    radar_bev_append_pose = True
+    observation_space = 12329
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17HeadonRandomPoseEnvCfg(Go2AvoidanceVelHistoryScn17HeadonRandomEnvCfg):
+    """Scn17 eval with pose tail."""
+    radar_bev_append_pose = True
+    observation_space = 12329
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn18CurveRandomPoseEnvCfg(Go2AvoidanceVelHistoryScn18CurveRandomEnvCfg):
+    """Scn18 eval with pose tail."""
+    radar_bev_append_pose = True
+    observation_space = 12329
+
+
+@configclass
+class Go2AvoidanceVelHistoryDangerActiveStableOracleEnvCfg(Go2AvoidanceVelHistoryDangerActiveStablePoseEnvCfg):
+    """V6 training env: Pose tail + K=5 oracle future maps (obs 12329 -> 17449)."""
+    radar_bev_oracle_tail = True
+    observation_space = 17449
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16DiagonalRandomOracleEnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomPoseEnvCfg):
+    """Scn16 eval with oracle tail (V6 ckpts carry 17449-dim preprocessor stats)."""
+    radar_bev_oracle_tail = True
+    observation_space = 17449
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17HeadonRandomOracleEnvCfg(Go2AvoidanceVelHistoryScn17HeadonRandomPoseEnvCfg):
+    """Scn17 eval with oracle tail."""
+    radar_bev_oracle_tail = True
+    observation_space = 17449
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn18CurveRandomOracleEnvCfg(Go2AvoidanceVelHistoryScn18CurveRandomPoseEnvCfg):
+    """Scn18 eval with oracle tail."""
+    radar_bev_oracle_tail = True
+    observation_space = 17449
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16DiagonalRandomOracleCamEnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomOracleEnvCfg):
+    """Figure-shoot variant: Scn16 Oracle + world-fixed top-down camera."""
+    topdown_camera_enabled = True
+    topdown_camera = CameraCfg(
+        prim_path="/World/TopdownCamera",
+        update_period=0.0,
+        height=480,
+        width=480,
+        data_types=["rgb"],
+        spawn=sim_utils.PinholeCameraCfg(focal_length=24.0, clipping_range=(0.1, 40.0)),
+        offset=CameraCfg.OffsetCfg(pos=(0.0, 0.0, 6.0), rot=(0.70710678, 0.0, 0.70710678, 0.0), convention="world"),
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17HeadonRandomOracleCamEnvCfg(Go2AvoidanceVelHistoryScn17HeadonRandomOracleEnvCfg):
+    """Figure-shoot variant: Scn17 headon Oracle + world-fixed top-down camera."""
+    topdown_camera_enabled = True
+    topdown_camera = CameraCfg(
+        prim_path="/World/TopdownCamera",
+        update_period=0.0,
+        height=480,
+        width=480,
+        data_types=["rgb"],
+        spawn=sim_utils.PinholeCameraCfg(focal_length=24.0, clipping_range=(0.1, 40.0)),
+        offset=CameraCfg.OffsetCfg(pos=(0.0, 0.0, 6.0), rot=(0.70710678, 0.0, 0.70710678, 0.0), convention="world"),
+    )
+
+
+# =====================================================================
+# V7: ray-cast BEV front end.
+#
+# The observation stops being an analytic gaussian rasterisation of ground
+# truth obstacle centres and becomes binary occupancy from the
+# MultiMeshRayCaster, so the perception front end is reproducible on hardware.
+# _build_oracle_future_maps follows automatically: it keys off
+# radar_bev_gaussian_enabled and switches to the matching binary disc.
+#
+# Two hard rules encoded below, both learned the hard way:
+#
+#   1. height_scanner and scene are SHARED MUTABLE instances on the base cfg.
+#      Mutating them in a subclass (or using .replace) contaminates every other
+#      task through the shared reference. Each class below builds a FRESH
+#      instance. See the shared-CameraCfg incident.
+#
+#   2. radar_bev_fallback_to_scaffold is False. The silent except-and-fall-back
+#      is exactly what hid the fact that the ray caster was never running: a ray
+#      count mismatch raised, got swallowed, and the analytic scaffold answered
+#      instead. On V7 tasks a mismatch must be fatal.
+#
+# Note env_spacing is cosmetic here, not functional: MultiMeshRayCaster indexes
+# meshes per environment (mesh_ids_wp is [num_envs, num_meshes_per_env]), so a
+# neighbouring plot's obstacles are never hit. Only /World/ground is shared.
+# The 6.0 -> 9.0 bump exists so plots stop overlapping visually during play.
+# =====================================================================
+
+
+def _hisaf_v7_height_scanner(span: float, grid: int) -> MultiMeshRayCasterCfg:
+    """Fresh downward height scanner covering span x span with grid x grid rays.
+
+    GridPatternCfg spacing is endpoint inclusive, so resolution = span / (grid-1)
+    yields exactly `grid` points per axis. _build_radar_bev_multimesh_observation
+    asserts num_rays == radar_bev_grid_size ** 2, so a wrong span/grid pair fails
+    loudly at the first observation instead of silently degrading.
+    """
+    return MultiMeshRayCasterCfg(
+        prim_path="/World/envs/env_.*/Robot/base",
+        update_period=0.02,
+        offset=MultiMeshRayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 1.0)),
+        ray_alignment="yaw",
+        pattern_cfg=GridPatternCfg(
+            resolution=span / float(grid - 1),
+            size=(span, span),
+            direction=(0.0, 0.0, -1.0),
+            ordering="xy",
+        ),
+        max_distance=3.0,
+        debug_vis=False,
+        mesh_prim_paths=[
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/envs/env_.*/Obstacle",
+                is_shared=False,
+                merge_prim_meshes=True,
+                track_mesh_transforms=True,
+            ),
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/envs/env_.*/Distractor.*",
+                is_shared=False,
+                merge_prim_meshes=True,
+                track_mesh_transforms=True,
+            ),
+            MultiMeshRayCasterCfg.RaycastTargetCfg(
+                prim_expr="/World/ground",
+                is_shared=True,
+                merge_prim_meshes=True,
+                track_mesh_transforms=False,
+            ),
+        ],
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryOracleRay32EnvCfg(Go2AvoidanceVelHistoryDangerActiveStableOracleEnvCfg):
+    """Front-end swap ONLY: ray-cast BEV, geometry untouched (32x32, +-2.0 m).
+
+    obs stays 17449, so an existing V6/V6.1 checkpoint can be evaluated on this
+    task directly. The resulting delta is the front-end migration gap: how much
+    a policy trained on analytic gaussian occupancy loses when the same geometry
+    is delivered by rays. Not used for training.
+    """
+
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    height_scanner = _hisaf_v7_height_scanner(4.0, 32)
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16OracleRay32EnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomOracleEnvCfg):
+    """Scn16 under the ray-cast front end, geometry unchanged."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    height_scanner = _hisaf_v7_height_scanner(4.0, 32)
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17OracleRay32EnvCfg(Go2AvoidanceVelHistoryScn17HeadonRandomOracleEnvCfg):
+    """Scn17 under the ray-cast front end, geometry unchanged."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    height_scanner = _hisaf_v7_height_scanner(4.0, 32)
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn18OracleRay32EnvCfg(Go2AvoidanceVelHistoryScn18CurveRandomOracleEnvCfg):
+    """Scn18 under the ray-cast front end, geometry unchanged."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    height_scanner = _hisaf_v7_height_scanner(4.0, 32)
+
+
+# --- V7 proper: ray-cast front end + 48x48 over a robot-centred +-3.5 m window.
+#
+# 3.5 m forward is what the K=5 (1.0 s) horizon actually needs: at the 0.9-1.9
+# band a head-on encounter closes at ~3.4 m/s, so 1.0 s of reaction costs 3.35 m
+# of range. The old +-2.0 m window gave a head-on obstacle ~0.5 s of visibility,
+# i.e. 2-3 BEV frames, which is why scn17 never moved across three generations.
+#
+# Keeping the robot centred (rather than biasing the window forward) matters for
+# the risk head: its 9 probes are symmetric in +-vx, so an asymmetric window
+# would systematically under-report reverse-direction risk.
+#
+# obs: 12*2304 + 36 + 2 = 27686, +3 pose = 27689, +5*2304 oracle tail = 39209.
+
+_V7_SPAN = 7.0
+_V7_GRID = 48
+
+
+@configclass
+class Go2AvoidanceVelHistoryOracleV7EnvCfg(Go2AvoidanceVelHistoryDangerActiveStableOracleEnvCfg):
+    """V7 training task: ray-cast BEV, 48x48 over +-3.5 m, oracle tail."""
+
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    radar_bev_grid_size = _V7_GRID
+    radar_bev_x_min = -_V7_SPAN / 2.0
+    radar_bev_x_max = _V7_SPAN / 2.0
+    radar_bev_y_min = -_V7_SPAN / 2.0
+    radar_bev_y_max = _V7_SPAN / 2.0
+    observation_space = 39209
+    distractor_y_abs_max = 2.8
+    height_scanner = _hisaf_v7_height_scanner(_V7_SPAN, _V7_GRID)
+    scene: InteractiveSceneCfg = InteractiveSceneCfg(
+        num_envs=4,
+        env_spacing=9.0,
+        replicate_physics=True,
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn16OracleV7EnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomOracleEnvCfg):
+    """Scn16 (diagonal, in-distribution) under V7 perception."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    radar_bev_grid_size = _V7_GRID
+    radar_bev_x_min = -_V7_SPAN / 2.0
+    radar_bev_x_max = _V7_SPAN / 2.0
+    radar_bev_y_min = -_V7_SPAN / 2.0
+    radar_bev_y_max = _V7_SPAN / 2.0
+    observation_space = 39209
+    distractor_y_abs_max = 2.8
+    height_scanner = _hisaf_v7_height_scanner(_V7_SPAN, _V7_GRID)
+    scene: InteractiveSceneCfg = InteractiveSceneCfg(
+        num_envs=4,
+        env_spacing=9.0,
+        replicate_physics=True,
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn17OracleV7EnvCfg(Go2AvoidanceVelHistoryScn17HeadonRandomOracleEnvCfg):
+    """Scn17 (head-on, motion-axis OOD) under V7 perception."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    radar_bev_grid_size = _V7_GRID
+    radar_bev_x_min = -_V7_SPAN / 2.0
+    radar_bev_x_max = _V7_SPAN / 2.0
+    radar_bev_y_min = -_V7_SPAN / 2.0
+    radar_bev_y_max = _V7_SPAN / 2.0
+    observation_space = 39209
+    distractor_y_abs_max = 2.8
+    height_scanner = _hisaf_v7_height_scanner(_V7_SPAN, _V7_GRID)
+    scene: InteractiveSceneCfg = InteractiveSceneCfg(
+        num_envs=4,
+        env_spacing=9.0,
+        replicate_physics=True,
+    )
+
+
+@configclass
+class Go2AvoidanceVelHistoryScn18OracleV7EnvCfg(Go2AvoidanceVelHistoryScn18CurveRandomOracleEnvCfg):
+    """Scn18 (curved crosser, dynamics OOD) under V7 perception."""
+    radar_bev_gaussian_enabled = False
+    radar_bev_fallback_to_scaffold = False
+    radar_bev_grid_size = _V7_GRID
+    radar_bev_x_min = -_V7_SPAN / 2.0
+    radar_bev_x_max = _V7_SPAN / 2.0
+    radar_bev_y_min = -_V7_SPAN / 2.0
+    radar_bev_y_max = _V7_SPAN / 2.0
+    observation_space = 39209
+    distractor_y_abs_max = 2.8
+    height_scanner = _hisaf_v7_height_scanner(_V7_SPAN, _V7_GRID)
+    scene: InteractiveSceneCfg = InteractiveSceneCfg(
+        num_envs=4,
+        env_spacing=9.0,
+        replicate_physics=True,
+    )

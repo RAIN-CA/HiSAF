@@ -1,0 +1,15 @@
+tag,final_step,final_value
+Reward / Instantaneous reward (max),600,0.9715481400489807
+Reward / Instantaneous reward (min),600,-20.966854095458984
+Reward / Instantaneous reward (mean),600,-0.3499893546104431
+Loss / Policy loss,600,0.0025059720501303673
+Loss / Value loss,600,145.21133422851562
+Loss / Entropy loss,600,-0.028262626379728317
+Policy / Standard deviation,600,0.9944428205490112
+Learning / Learning rate,600,0.00022222222469281405
+Reward / Total reward (max),600,-577.3397827148438
+Reward / Total reward (min),600,-1115.0772705078125
+Reward / Total reward (mean),600,-743.888427734375
+Episode / Total timesteps (max),600,600.0
+Episode / Total timesteps (min),600,553.0
+Episode / Total timesteps (mean),600,564.9456176757812

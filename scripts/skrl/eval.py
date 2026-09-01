@@ -34,6 +34,7 @@ parser.add_argument("--task", type=str, default="Isaac-HiSAF-Go2-Avoidance-VelHi
 parser.add_argument("--checkpoint", type=str, required=True, help="Path to model checkpoint.")
 parser.add_argument("--steps", type=int, default=100, help="Number of env steps to evaluate.")
 parser.add_argument("--action_hold", type=int, default=1, help="Repeat the last policy action for N env steps during evaluation. 1 disables action hold.")
+parser.add_argument("--target_episodes", type=int, default=0, help="If >0, stop evaluation once this many episodes (done_count) are collected, for fair fixed-N comparison across models. --steps then acts as an upper bound.")
 parser.add_argument("--seed", type=int, default=None, help="Environment seed.")
 parser.add_argument("--output_json", type=str, required=True, help="Where to write evaluation JSON.")
 parser.add_argument(
@@ -478,6 +479,331 @@ def _ps_write():
           " margin_mean=" + (str(round(mmean, 3)) if mmean is not None else "None") + " -> " + _PS["path"])
 # ==== end passing-side recorder ====
 
+class _HisafRolloutProbe:
+    """Read-only rollout prediction probe (enable with HISAF_PROBE_ROLLOUT=1).
+
+    Each policy step captures the model's K-step future BEV predictions P (raw,
+    unsupervised logits) plus the current newest BEV frame C. As real frames F
+    arrive at t+1..t+K, per-sample Pearson correlations are accumulated:
+      r(C,F)   persistence baseline (how static the world is over k steps)
+      r(P,F)   raw prediction-vs-reality correlation
+      r(P,F|C) partial correlation: prediction skill BEYOND persistence
+    Pairs whose horizon crosses an episode reset are invalidated via done masks.
+    Zero impact when the env var is unset or the model has no rollout output.
+    """
+
+    def __init__(self, model):
+        self.enabled = False
+        self.model = model
+        self.num_cells = int(getattr(model, "num_cells", 0) or 0)
+        self.horizon = 0
+        self.stride = max(1, int(os.environ.get("HISAF_PROBE_STRIDE", "1")))
+        self.pending = []
+        self.stats = None
+        self.warned = False
+        self._dump_dir = os.environ.get("HISAF_PROBE_DUMP_DIR", "")
+        self._dump_n = int(os.environ.get("HISAF_PROBE_DUMP_N", "24"))
+        self._dump_warmup = int(os.environ.get("HISAF_PROBE_DUMP_WARMUP", "150"))
+        self._dump_every = max(1, int(os.environ.get("HISAF_PROBE_DUMP_EVERY", "20")))
+        self._dump_step = 0
+        self._dump_saved = 0
+        self._decouple = os.environ.get("HISAF_PROBE_EGO_DECOUPLE", "0") == "1"
+        self._expect_obs = int(os.environ.get("HISAF_PROBE_EXPECT_OBS", "12329"))
+        self._xmin = float(os.environ.get("HISAF_BEV_XMIN", "-2.0"))
+        self._xmax = float(os.environ.get("HISAF_BEV_XMAX", "2.0"))
+        self._ymin = float(os.environ.get("HISAF_BEV_YMIN", "-2.0"))
+        self._ymax = float(os.environ.get("HISAF_BEV_YMAX", "2.0"))
+        self._grid_pts = None
+        self._min_mask_cells = int(os.environ.get("HISAF_PROBE_MIN_MASK_CELLS", "64"))
+        self._pose_warned = False
+        self._pose_off = int(os.environ.get("HISAF_PROBE_POSE_OFFSET", "-3"))
+        self._apply_sigmoid = os.environ.get("HISAF_PROBE_APPLY_SIGMOID", "0") == "1"
+        self._pred_from_tail = os.environ.get("HISAF_PROBE_PRED_FROM_TAIL", "0") == "1"
+
+    def try_enable(self):
+        if os.environ.get("HISAF_PROBE_ROLLOUT", "0") != "1":
+            return False
+        if self.model is None or self.num_cells <= 0:
+            print("[HiSAF][Probe] no model/num_cells; probe disabled")
+            return False
+        self.enabled = True
+        print(f"[HiSAF][Probe] rollout prediction probe ENABLED (num_cells={self.num_cells}, stride={self.stride}: pred k <-> t+{self.stride}*k, ego_decouple={self._decouple})")
+        return True
+
+    def _frame_from_obs(self, obs):
+        if not torch.is_tensor(obs):
+            return None
+        o = obs
+        if o.ndim == 1:
+            o = o.unsqueeze(0)
+        elif o.ndim > 2:
+            o = o.reshape(o.shape[0], -1)
+        if o.shape[-1] < self.num_cells:
+            return None
+        return o[:, : self.num_cells].to(torch.float32)
+
+    def _pose_from_obs(self, obs):
+        """Raw [x, y, yaw] tail from Pose-task observations (else None)."""
+        if not self._decouple:
+            return None
+        o = obs
+        if not torch.is_tensor(o):
+            return None
+        if o.ndim == 1:
+            o = o.unsqueeze(0)
+        elif o.ndim > 2:
+            o = o.reshape(o.shape[0], -1)
+        if not int(o.shape[-1]) == self._expect_obs:
+            if not self._pose_warned:
+                print(f"[HiSAF][Probe] ego-decouple needs Pose task obs={self._expect_obs}, got {int(o.shape[-1])}; falling back to raw-frame compare")
+                self._pose_warned = True
+            return None
+        off = self._pose_off
+        if off < 0:
+            off = int(o.shape[-1]) + off
+        return o[:, off : off + 3].to(torch.float32)
+
+    def _probe_warp(self, f_flat, pose_t, pose_u):
+        """Warp future ego-frame BEV into the CURRENT frame (mirrors train_bevsup)."""
+        B, n_cells = int(f_flat.shape[0]), int(f_flat.shape[1])
+        G = int(round(float(n_cells) ** 0.5))
+        if not G * G == n_cells:
+            return f_flat, torch.ones_like(f_flat)
+        cache = self._grid_pts
+        if cache is None or (not int(cache.shape[0]) == n_cells) or (not cache.device == f_flat.device):
+            xs = torch.linspace(self._xmin, self._xmax, G, device=f_flat.device)
+            ys = torch.linspace(self._ymin, self._ymax, G, device=f_flat.device)
+            yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+            self._grid_pts = torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=-1)
+        p = self._grid_pts
+        th_t = pose_t[:, 2]
+        th_u = pose_u[:, 2]
+        a = th_t - th_u
+        ca = torch.cos(a).unsqueeze(1)
+        sa = torch.sin(a).unsqueeze(1)
+        cu = torch.cos(th_u)
+        su = torch.sin(th_u)
+        dx = pose_t[:, 0] - pose_u[:, 0]
+        dy = pose_t[:, 1] - pose_u[:, 1]
+        tx = (cu * dx + su * dy).unsqueeze(1)
+        ty = (-su * dx + cu * dy).unsqueeze(1)
+        px = p[:, 0].unsqueeze(0)
+        py = p[:, 1].unsqueeze(0)
+        qx = ca * px - sa * py + tx
+        qy = sa * px + ca * py + ty
+        sx = max(self._xmax - self._xmin, 1.0e-6)
+        sy = max(self._ymax - self._ymin, 1.0e-6)
+        qxn = 2.0 * (qx - self._xmin) / sx - 1.0
+        qyn = 2.0 * (qy - self._ymin) / sy - 1.0
+        in_window = ((qxn.abs() <= 1.0) & (qyn.abs() <= 1.0)).to(f_flat.dtype)
+        grid = torch.stack([qxn, qyn], dim=-1).reshape(B, G, G, 2)
+        img = f_flat.reshape(B, 1, G, G)
+        warped = torch.nn.functional.grid_sample(
+            img, grid, mode="bilinear", padding_mode="zeros", align_corners=True
+        )
+        return warped.reshape(B, n_cells), in_window
+
+    @staticmethod
+    def _rowcorr_masked(a, b, w, eps=1.0e-6):
+        ws = w.sum(dim=1, keepdim=True).clamp_min(1.0)
+        am = a - (a * w).sum(dim=1, keepdim=True) / ws
+        bm = b - (b * w).sum(dim=1, keepdim=True) / ws
+        am = am * w
+        bm = bm * w
+        asd = am.pow(2).sum(dim=1).sqrt()
+        bsd = bm.pow(2).sum(dim=1).sqrt()
+        ok = (asd > eps) & (bsd > eps) & (w.sum(dim=1) > 0)
+        r = (am * bm).sum(dim=1) / (asd * bsd).clamp_min(eps)
+        return r, ok
+
+    def capture(self, obs):
+        if not self.enabled:
+            return
+        pred = getattr(self.model, "_last_future_frame_logits", None)
+        if self._pred_from_tail and torch.is_tensor(obs):
+            o = obs if obs.ndim == 2 else obs.reshape(obs.shape[0], -1)
+            if int(o.shape[-1]) >= self.num_cells * 5 + 3:
+                pred = o[:, -self.num_cells * 5 :].reshape(o.shape[0], 5, self.num_cells).to(torch.float32)
+        if pred is None:
+            if not self.warned:
+                print("[HiSAF][Probe] _last_future_frame_logits is None (rollout disabled?); probe idle")
+                self.warned = True
+            return
+        base = self._frame_from_obs(obs)
+        if base is None:
+            return
+        pred = pred.detach().to(torch.float32)
+        if pred.ndim != 3 or pred.shape[-1] != self.num_cells:
+            return
+        if self.stats is None:
+            self.horizon = int(pred.shape[1])
+            self.stats = {k: {"n": 0.0, "rcf": 0.0, "rpf": 0.0, "rpc": 0.0, "rp": 0.0} for k in range(1, self.horizon + 1)}
+        b = base.shape[0]
+        rec = {
+            "pred": torch.sigmoid(pred.clone()) if self._apply_sigmoid else pred.clone(),
+            "base": base.clone(),
+            "valid": torch.ones(b, dtype=torch.bool, device=base.device),
+            "age": 0,
+        }
+        rec["pose0"] = self._pose_from_obs(obs)
+        rec["tailT"] = None
+        if torch.is_tensor(obs):
+            _ot = obs if obs.ndim == 2 else obs.reshape(obs.shape[0], -1)
+            if int(_ot.shape[-1]) >= self.num_cells * 5 + 3:
+                rec["tailT"] = _ot[:, -self.num_cells * 5 :].detach().to(torch.float32)
+        self._dump_step += 1
+        if (self._dump_dir and self._dump_saved < self._dump_n
+                and self._dump_step > self._dump_warmup
+                and (self._dump_step % self._dump_every) == 0):
+            rec["truth"] = [None] * self.horizon
+            rec["tvalid"] = [None] * self.horizon
+            rec["tpose"] = [None] * self.horizon
+        self.pending.append(rec)
+
+    @staticmethod
+    def _rowcorr(a, b, eps=1.0e-6):
+        am = a - a.mean(dim=1, keepdim=True)
+        bm = b - b.mean(dim=1, keepdim=True)
+        asd = am.pow(2).sum(dim=1).sqrt()
+        bsd = bm.pow(2).sum(dim=1).sqrt()
+        ok = (asd > eps) & (bsd > eps)
+        r = (am * bm).sum(dim=1) / (asd * bsd).clamp_min(eps)
+        return r, ok
+
+    def update(self, new_obs, done_mask):
+        if not self.enabled or not self.pending:
+            return
+        f_new = self._frame_from_obs(new_obs)
+        if f_new is None:
+            return
+        p_new = self._pose_from_obs(new_obs)
+        b = f_new.shape[0]
+        if done_mask is None or (not torch.is_tensor(done_mask)) or done_mask.numel() != b:
+            done = torch.zeros(b, dtype=torch.bool, device=f_new.device)
+        else:
+            done = done_mask.to(device=f_new.device).bool()
+        keep = []
+        for rec in self.pending:
+            rec["age"] += 1
+            k, _rem = divmod(rec["age"], self.stride)
+            use = rec["valid"] & (~done)
+            if _rem == 0 and 1 <= k <= self.horizon and "truth" in rec:
+                rec["truth"][k - 1] = f_new.detach().clone()
+                rec["tvalid"][k - 1] = use.clone()
+                if "tpose" in rec:
+                    rec["tpose"][k - 1] = None if p_new is None else p_new.detach().clone()
+            if _rem == 0 and 1 <= k <= self.horizon and bool(use.any()):
+                idx = use.nonzero(as_tuple=False).squeeze(-1)
+                p_k = rec["pred"][idx, k - 1, :]
+                c_0 = rec["base"][idx]
+                f_k = f_new[idx]
+                pose0 = rec.get("pose0", None)
+                if self._decouple and pose0 is not None and p_new is not None:
+                    f_k, w_k = self._probe_warp(f_k, pose0[idx], p_new[idx])
+                    w_ok = (w_k.sum(dim=1, keepdim=True) >= float(self._min_mask_cells)).to(w_k.dtype)
+                    w_k = w_k * w_ok
+                    rpf, ok1 = self._rowcorr_masked(p_k, f_k, w_k)
+                    rcf, ok2 = self._rowcorr_masked(c_0, f_k, w_k)
+                    rpc, ok3 = self._rowcorr_masked(p_k, c_0, w_k)
+                else:
+                    rpf, ok1 = self._rowcorr(p_k, f_k)
+                    rcf, ok2 = self._rowcorr(c_0, f_k)
+                    rpc, ok3 = self._rowcorr(p_k, c_0)
+                ok = ok1 & ok2 & ok3
+                if bool(ok.any()):
+                    rpf = rpf[ok]; rcf = rcf[ok]; rpc = rpc[ok]
+                    den = ((1.0 - rpc.pow(2)).clamp_min(1.0e-6) * (1.0 - rcf.pow(2)).clamp_min(1.0e-6)).sqrt()
+                    rpart = (rpf - rpc * rcf) / den
+                    st = self.stats[k]
+                    st["n"] += float(ok.sum().item())
+                    st["rcf"] += float(rcf.sum().item())
+                    st["rpf"] += float(rpf.sum().item())
+                    st["rpc"] += float(rpc.sum().item())
+                    st["rp"] += float(rpart.sum().item())
+            rec["valid"] = rec["valid"] & (~done)
+            if rec["age"] >= self.horizon * self.stride and "truth" in rec:
+                self._finalize_dump(rec)
+            if rec["age"] < self.horizon * self.stride and bool(rec["valid"].any()):
+                keep.append(rec)
+        self.pending = keep
+
+    def _finalize_dump(self, rec):
+        if not self._dump_dir or self._dump_saved >= self._dump_n:
+            return
+        if any(t is None for t in rec["truth"]):
+            return
+        try:
+            import numpy as _np
+            os.makedirs(self._dump_dir, exist_ok=True)
+            b = rec["base"].shape[0]
+            ok_env = rec["tvalid"][0].clone()
+            for tv in rec["tvalid"][1:]:
+                ok_env &= tv
+            for e in range(b):
+                if self._dump_saved >= self._dump_n:
+                    break
+                if not bool(ok_env[e]):
+                    continue
+                c_np = rec["base"][e].detach().cpu().numpy()
+                f_np = _np.stack([t[e].detach().cpu().numpy() for t in rec["truth"]], axis=0)
+                if c_np.std() < 1.0e-4 or f_np.std() < 1.0e-4:
+                    continue
+                # Motion gate: skip near-static scenes (dump should show the
+                # world model predicting CHANGE, not copying stillness).
+                _ca = c_np - c_np.mean()
+                _fa = f_np[-1] - f_np[-1].mean()
+                _cf = float((_ca * _fa).mean() / max(c_np.std() * f_np[-1].std(), 1.0e-8))
+                if _cf > 0.90:
+                    continue
+                p_np = rec["pred"][e].detach().cpu().numpy()
+                extra = {}
+                tailT = rec.get("tailT", None)
+                if tailT is not None and self.horizon * self.num_cells == int(tailT.shape[-1]):
+                    extra["T"] = tailT[e].detach().cpu().numpy().reshape(self.horizon, self.num_cells)
+                pose0 = rec.get("pose0", None)
+                tpose = rec.get("tpose", None)
+                if pose0 is not None and tpose is not None and all(t is not None for t in tpose):
+                    extra["pose0"] = pose0[e].detach().cpu().numpy()
+                    extra["poseF"] = _np.stack([t[e].detach().cpu().numpy() for t in tpose], axis=0)
+                scn = os.environ.get("HISAF_EVAL_SCENARIO", "x")
+                path = os.path.join(self._dump_dir, f"sample_{self._dump_saved:03d}_scn{scn}.npz")
+                _np.savez_compressed(path, C=c_np, P=p_np, F=f_np, stride=self.stride, **extra)
+                self._dump_saved += 1
+        except Exception as exc:
+            if not self.warned:
+                print(f"[HiSAF][Probe] dump failed: {exc}")
+                self.warned = True
+
+    def report(self, out_json_path):
+        if not self.enabled or self.stats is None:
+            return None
+        rows = {}
+        print("")
+        print("[HiSAF][Probe] rollout prediction vs reality (mean per-sample Pearson r):")
+        print(f"{'k':>3} {'n':>9} {'r(C,F)':>9} {'r(P,F)':>9} {'r(P,C)':>9} {'r(P,F|C)':>10}")
+        for k in range(1, self.horizon + 1):
+            st = self.stats[k]
+            n = max(st["n"], 1.0)
+            row = {
+                "n": st["n"],
+                "r_CF": st["rcf"] / n,
+                "r_PF": st["rpf"] / n,
+                "r_PC": st["rpc"] / n,
+                "r_partial": st["rp"] / n,
+            }
+            rows[str(k)] = row
+            print(f"{k:>3} {int(st['n']):>9} {row['r_CF']:>9.4f} {row['r_PF']:>9.4f} {row['r_PC']:>9.4f} {row['r_partial']:>10.4f}")
+        try:
+            with open(out_json_path, "w") as fh:
+                json.dump(rows, fh, indent=2)
+            print(f"[HiSAF][Probe] wrote {out_json_path}")
+            if self._dump_dir:
+                print(f"[HiSAF][Probe] dumped {self._dump_saved} samples to {self._dump_dir}")
+        except Exception as exc:
+            print(f"[HiSAF][Probe] write failed: {exc}")
+        return rows
+
+
 @hydra_task_config(args_cli.task, agent_cfg_entry_point)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, experiment_cfg: dict):
     checkpoint = Path(args_cli.checkpoint).expanduser().resolve()
@@ -517,6 +843,18 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     runner.agent.load(str(checkpoint))
     runner.agent.set_running_mode("eval")
 
+    _probe_model = None
+    try:
+        _pm = getattr(runner.agent, "models", None)
+        if isinstance(_pm, dict):
+            _probe_model = _pm.get("policy")
+        if _probe_model is None:
+            _probe_model = getattr(runner.agent, "policy", None)
+    except Exception:
+        _probe_model = None
+    rollout_probe = _HisafRolloutProbe(_probe_model)
+    rollout_probe.try_enable()
+
     obs, _ = env.reset()
     _ps_init(raw_env)
 
@@ -546,11 +884,59 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     eval_road_offset_gt_10pct_count = 0.0
     eval_road_offset_gt_15pct_count = 0.0
 
+    _figcam = os.environ.get("HISAF_FIGURE_CAM", "0") == "1"
+    _figcam_n = int(os.environ.get("HISAF_FIGURE_CAM_N", "6"))
+    _figcam_out = os.environ.get("HISAF_FIGURE_CAM_OUT", "outputs/v6_eval/figure_shots")
+    _figcam_cool = int(os.environ.get("HISAF_FIGURE_CAM_COOLDOWN", "60"))
+    _figcam_state = {"done": 0, "active": None, "last": -1000000000}
+    if _figcam:
+        os.makedirs(_figcam_out, exist_ok=True)
+        print(f"[HiSAF][FigCam] figure camera hook ENABLED -> {_figcam_out}")
+
+    _hisaf_velprobe = os.environ.get("HISAF_VELPROBE", "0") == "1"
+    _velprobe_H = []
+    _velprobe_V = []
+    _velprobe_P = []
+    _velprobe_A = []
+    _velprobe_warned = False
+    if _hisaf_velprobe:
+        print("[HiSAF][VelProbe] hidden-state velocity decodability dump ENABLED")
+
+    _hisaf_oracle_hook = os.environ.get("HISAF_EVAL_ORACLE_HOOK", "0") == "1"
+    # Oracle tail geometry, derived from the task instead of hard-coded. The old
+    # literals (5120 / 5 / 1024 / 5123) silently assumed K=5 on a 32x32 grid; on
+    # a 48x48 task they would slice the WRONG span of the observation and hand
+    # the model a mis-shaped external map without raising anything, quietly
+    # invalidating the token-pricing experiment.
+    _oracle_k = int(getattr(env_cfg, "radar_bev_oracle_k", 5))
+    _oracle_cells = int(getattr(env_cfg, "radar_bev_grid_size", 32)) ** 2
+    _oracle_dim = _oracle_k * _oracle_cells
+    # +3 for the pose tail that sits between the waypoint and the oracle maps
+    _oracle_min_obs = _oracle_dim + 3
+    if _hisaf_oracle_hook:
+        print(
+            "[HiSAF][Eval] oracle token hook ENABLED (raw obs tail -> model._hisaf_external_maps)"
+            + f" k={_oracle_k} cells={_oracle_cells} tail_dim={_oracle_dim}"
+        )
+
     start_time = time.time()
 
     for step in range(int(args_cli.steps)):
         with torch.inference_mode():
             if cached_actions is None or (step % action_hold) == 0:
+                if _hisaf_oracle_hook and torch.is_tensor(obs) and obs.ndim == 2 and int(obs.shape[-1]) >= _oracle_min_obs:
+                    _pol = getattr(runner.agent, "policy", None)
+                    if _pol is not None:
+                        _pol_cells = int(getattr(_pol, "num_cells", 0) or 0)
+                        if _pol_cells > 0 and not _pol_cells == _oracle_cells:
+                            raise RuntimeError(
+                                "[HiSAF][Eval] oracle hook geometry mismatch: task cells "
+                                f"{_oracle_cells} vs model num_cells {_pol_cells}. "
+                                "HISAF_MODEL_GRID_SIZE and radar_bev_grid_size disagree."
+                            )
+                        _pol._hisaf_external_maps = (
+                            obs[:, -_oracle_dim:].reshape(obs.shape[0], _oracle_k, _oracle_cells).detach()
+                        )
                 outputs = runner.agent.act(obs, timestep=0, timesteps=0)
                 if hasattr(env, "possible_agents"):
                     actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
@@ -558,6 +944,54 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                     actions = outputs[-1].get("mean_actions", outputs[0])
                 cached_actions = _clone_actions_for_hold(actions)
                 policy_query_count += 1
+                rollout_probe.capture(obs)
+                if _figcam and _figcam_state["done"] < _figcam_n and _figcam_state["active"] is None and (step - _figcam_state["last"]) >= _figcam_cool:
+                    _u2 = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
+                    _cam = getattr(_u2, "topdown_camera", None)
+                    if _cam is not None and torch.is_tensor(obs):
+                        import math as _m
+                        _rp = _u2.robot.data.root_pos_w[0]
+                        _yq = float(_u2._get_yaw_from_quat_wxyz(_u2.robot.data.root_quat_w)[0])
+                        _cy = _m.cos(_yq / 2.0); _sy = _m.sin(_yq / 2.0)
+                        _cp = _m.cos(_m.pi / 4.0); _sp = _m.sin(_m.pi / 4.0)
+                        _pos = torch.tensor([[float(_rp[0]), float(_rp[1]), 6.0]], device=_u2.device)
+                        _quat = torch.tensor([[_cy * _cp, -_sy * _sp, _cy * _sp, _sy * _cp]], device=_u2.device)
+                        _cam.set_world_poses(_pos, _quat, convention="world")
+                        _o3 = obs if obs.ndim == 2 else obs.reshape(obs.shape[0], -1)
+                        _pol3 = getattr(runner.agent, "policy", None)
+                        _act0 = {"t0": step, "j": 0, "photos": [],
+                                 "C": _o3[0, : rollout_probe.num_cells].detach().float().cpu().numpy().copy(),
+                                 "T": None, "P": None, "FLOW": None, "ALPHA": None,
+                                 "pose": [float(_rp[0]), float(_rp[1]), _yq]}
+                        if int(_o3.shape[-1]) >= rollout_probe.num_cells * 5 + 3:
+                            _act0["T"] = _o3[0, -rollout_probe.num_cells * 5 :].detach().float().cpu().numpy().copy()
+                        if _pol3 is not None:
+                            for _an, _kn in (("_last_future_frame_pred", "P"), ("_last_flow_fields", "FLOW"), ("_last_alpha_maps", "ALPHA")):
+                                _tv = getattr(_pol3, _an, None)
+                                if _tv is not None:
+                                    _act0[_kn] = _tv[0].detach().float().cpu().numpy().copy()
+                        _figcam_state["active"] = _act0
+                if _hisaf_velprobe:
+                    try:
+                        _u = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
+                        _pol2 = getattr(runner.agent, "policy", None)
+                        _h = getattr(_pol2, "_last_current_obs_hidden", None) if _pol2 is not None else None
+                        if _h is not None:
+                            _yaw2 = _u._get_yaw_from_quat_wxyz(_u.robot.data.root_quat_w)
+                            _c2 = torch.cos(_yaw2)
+                            _s2 = torch.sin(_yaw2)
+                            _vw = _u.obstacle_vel_w[:, :2]
+                            _vb = torch.stack([_c2 * _vw[:, 0] + _s2 * _vw[:, 1], -_s2 * _vw[:, 0] + _c2 * _vw[:, 1]], dim=-1)
+                            _rw = _u.obstacle_pos_w[:, :2] - _u.robot.data.root_pos_w[:, :2]
+                            _pb = torch.stack([_c2 * _rw[:, 0] + _s2 * _rw[:, 1], -_s2 * _rw[:, 0] + _c2 * _rw[:, 1]], dim=-1)
+                            _velprobe_H.append(_h.detach().float().cpu())
+                            _velprobe_V.append(_vb.detach().float().cpu())
+                            _velprobe_P.append(_pb.detach().float().cpu())
+                            _velprobe_A.append(_u.obstacle_active.detach().cpu())
+                    except Exception as _ve:
+                        if not _velprobe_warned:
+                            print(f"[HiSAF][VelProbe] collect failed: {_ve}")
+                            _velprobe_warned = True
             else:
                 actions = _clone_actions_for_hold(cached_actions)
 
@@ -581,6 +1015,35 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         else:
             done_mask = terminated_mask | truncated_mask
 
+        rollout_probe.update(obs, done_mask)
+        if _figcam and _figcam_state["active"] is not None:
+            _act = _figcam_state["active"]
+            if (step - _act["t0"]) == _act["j"] * 10:
+                _u4 = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
+                _cam4 = getattr(_u4, "topdown_camera", None)
+                _ph = None
+                if _cam4 is not None:
+                    try:
+                        _ph = _cam4.data.output["rgb"][0].detach().cpu().numpy().astype("uint8")
+                    except Exception as _fe:
+                        print(f"[HiSAF][FigCam] grab failed: {_fe}")
+                _act["photos"].append(_ph)
+                _act["j"] += 1
+                if _act["j"] >= 6:
+                    import numpy as _fnp
+                    _sid = _figcam_state["done"]
+                    _kw = {"C": _act["C"], "pose": _fnp.array(_act["pose"], dtype=_fnp.float32)}
+                    for _kn in ("T", "P", "FLOW", "ALPHA"):
+                        if _act[_kn] is not None:
+                            _kw[_kn] = _act[_kn]
+                    _phs = [p for p in _act["photos"] if p is not None]
+                    if len(_phs) == 6:
+                        _kw["PHOTOS"] = _fnp.stack(_phs, axis=0)
+                    _fnp.savez_compressed(os.path.join(_figcam_out, f"shot_{_sid:03d}.npz"), **_kw)
+                    print(f"[HiSAF][FigCam] saved shot {_sid} (photos={len(_phs)}/6)")
+                    _figcam_state["done"] += 1
+                    _figcam_state["last"] = step
+                    _figcam_state["active"] = None
         _ps_finalize(raw_env, done_mask)
         if done_mask.numel() > 0:
             done_mask = done_mask.bool()
@@ -619,9 +1082,32 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             eval_road_offset_gt_15pct_count += float(((road_offset_ratio >= 0.15) & done_mask).float().sum().cpu().item())
 
         if (step + 1) % max(1, int(args_cli.steps) // 5) == 0:
-            print(f"[HiSAF][Eval] step {step + 1}/{args_cli.steps}")
+            print(f"[HiSAF][Eval] step {step + 1}/{args_cli.steps} (episodes={int(eval_done_count)})")
+
+        # Fixed-N evaluation: stop once target episode count reached (fair cross-model comparison).
+        if int(args_cli.target_episodes) > 0 and eval_done_count >= int(args_cli.target_episodes):
+            print(f"[HiSAF][Eval] reached target_episodes={int(args_cli.target_episodes)} at step {step + 1} (done_count={int(eval_done_count)})")
+            break
 
     elapsed_s = time.time() - start_time
+
+    _probe_json = str(args_cli.output_json)
+    _probe_json = (_probe_json[:-5] + "_probe.json") if _probe_json.endswith(".json") else (_probe_json + "_probe.json")
+    if _hisaf_velprobe and len(_velprobe_H) > 0:
+        import numpy as _vnp
+        _out = os.environ.get("HISAF_VELPROBE_OUT", "outputs/v6_eval/velprobe/velprobe.npz")
+        os.makedirs(os.path.dirname(_out), exist_ok=True)
+        _H = torch.cat(_velprobe_H, dim=0).numpy()
+        _vnp.savez_compressed(
+            _out,
+            H=_H,
+            V=torch.cat(_velprobe_V, dim=0).numpy(),
+            P=torch.cat(_velprobe_P, dim=0).numpy(),
+            A=torch.cat(_velprobe_A, dim=0).numpy(),
+        )
+        print(f"[HiSAF][VelProbe] saved {_H.shape[0]} rows dim={_H.shape[1]} -> {_out}")
+
+    rollout_probe.report(_probe_json)
 
     done_count = eval_done_count
     success_count = eval_success_count

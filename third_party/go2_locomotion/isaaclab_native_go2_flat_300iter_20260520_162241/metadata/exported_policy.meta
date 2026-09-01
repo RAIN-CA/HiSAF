@@ -1,0 +1,9 @@
+EXPORT_TIME=2026-05-20T17:14:20+08:00
+TASK_NAME=Isaac-Velocity-Flat-Unitree-Go2-v0
+SRC_CKPT=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_300iter_20260520_162241/checkpoints/model_latest.pt
+ISAACLAB_IMPORT_RUN=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_native_go2_flat_300iter_import
+SOURCE_POLICY_PT=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_native_go2_flat_300iter_import/exported/policy.pt
+SOURCE_POLICY_ONNX=/isaac-sim/workplace/IsaacLab/logs/rsl_rl/unitree_go2_flat/hisaf_native_go2_flat_300iter_import/exported/policy.onnx
+LOCAL_POLICY_PT=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_300iter_20260520_162241/exported/policy.pt
+LOCAL_POLICY_ONNX=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_300iter_20260520_162241/exported/policy.onnx
+COMMAND_INTERFACE=[vx_body, vy_body, wz_body]

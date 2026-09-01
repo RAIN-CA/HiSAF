@@ -1,0 +1,13 @@
+MODEL_TYPE=gru
+NUM_ENVS=1024
+ITERATIONS=6000
+STATUS=0
+START_TIME=2026-06-09T21:17:56+08:00
+END_TIME=2026-06-09T22:48:34+08:00
+LOG=tmp/model_family_runs/logs/train_gru_6000iter_1024env_20260609_211755.log
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-17-59_ppo_torch
+RUN_NAME=2026-06-09_21-17-59_ppo_torch
+BEST_CKPT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-17-59_ppo_torch/checkpoints/best_agent.pt
+ARTIFACT_DIR=tmp/model_family_runs/artifacts/gru/20260609_211755_6000iter_1024env
+TENSORBOARD_SCALARS=tmp/model_family_runs/artifacts/gru/20260609_211755_6000iter_1024env/tensorboard_scalars/all_scalars_long.csv
+FINAL_SCALARS=tmp/model_family_runs/artifacts/gru/20260609_211755_6000iter_1024env/tensorboard_scalars/final_scalar_values.csv

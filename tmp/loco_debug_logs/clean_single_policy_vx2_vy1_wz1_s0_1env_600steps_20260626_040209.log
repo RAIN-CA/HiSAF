@@ -1,0 +1,849 @@
+[WARN] best_agent.pt not found, fallback to latest agent_*.pt
+============================================================
+[HiSAF] Play latest 2048env predictive transformer best
+MODEL_TYPE=temporal_predictive_transformer
+SUFFIX=current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env
+SCENARIO=0
+NUM_ENVS=1
+HEADLESS=1
+RUN_DIR=logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env
+CHECKPOINT=logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+LOCO=3ms RSL-RL prior from task config
+REWARD=basic_abs
+============================================================
+============================================================
+[HiSAF] Play avoidance policy
+TIME=2026-06-26T04:02:09+08:00
+HISAF_ROOT=/home/dion/workplace/HiSAF/hisaf
+ISAACLAB_ROOT=/isaac-sim/workplace/IsaacLab
+TASK_NAME=Isaac-HiSAF-Go2-Avoidance-Direct-v0
+NUM_ENVS=1
+SCENARIO=0
+HEADLESS=1
+============================================================
+[HiSAF] Using checkpoint:
+  logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+============================================================
+[HiSAF] Launching play...
+============================================================
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+[INFO][AppLauncher]: Using device: cuda:0
+[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
+[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
+[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
+[INFO] Loading experiment from directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
+
+[36m======================================================================================[0m
+[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-26_04-02-13.log[0m
+[36m======================================================================================[0m
+
+[33m04:02:13 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
+[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
+[38;20m[skrl:INFO] Seed: 42[0m
+/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/torch/nn/modules/transformer.py:382: UserWarning: enable_nested_tensor is True, but self.use_nested_tensor is False because encoder_layer.norm_first was True
+  warnings.warn(
+[INFO]: Base environment:
+	Environment device    : cuda:0
+	Environment seed      : 42
+	Physics step-size     : 0.005
+	Rendering step-size   : 0.02
+	Environment step-size : 0.02
+[INFO]: Time taken for scene creation : 2.968302 seconds
+[INFO]: Scene manager:  <class InteractiveScene>
+	Number of environments: 1
+	Environment spacing   : 4.0
+	Source prim name      : /World/envs/env_0
+	Global prim paths     : ['/World/ground']
+	Replicate physics     : True
+[INFO]: Starting the simulation. This may take a few seconds. Please wait...
+[INFO]: Time taken for simulation start : 0.426478 seconds
+[INFO]: Completed setting up the environment...
+[HiSAF] RSL-RL ActorCritic signature: (obs: 'TensorDict', obs_groups: 'dict[str, list[str]]', num_actions: 'int', actor_obs_normalization: 'bool' = False, critic_obs_normalization: 'bool' = False, actor_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], critic_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], activation: 'str' = 'elu', init_noise_std: 'float' = 1.0, noise_std_type: 'str' = 'scalar', state_dependent_std: 'bool' = False, **kwargs: 'dict[str, Any]') -> 'None'
+[HiSAF] Trying new ActorCritic API: tensordict_vector_policy_critic
+[HiSAF]   obs=TensorDict(
+    fields={
+        critic: Tensor(shape=torch.Size([48]), device=cpu, dtype=torch.float32, is_shared=False),
+        policy: Tensor(shape=torch.Size([48]), device=cpu, dtype=torch.float32, is_shared=False)},
+    batch_size=torch.Size([]),
+    device=None,
+    is_shared=False)
+[HiSAF]   obs_groups={'policy': ['policy'], 'critic': ['critic']}
+[HiSAF] Trying new ActorCritic API: tensordict_batched_policy_critic
+[HiSAF]   obs=TensorDict(
+    fields={
+        critic: Tensor(shape=torch.Size([1, 48]), device=cpu, dtype=torch.float32, is_shared=False),
+        policy: Tensor(shape=torch.Size([1, 48]), device=cpu, dtype=torch.float32, is_shared=False)},
+    batch_size=torch.Size([1]),
+    device=None,
+    is_shared=False)
+[HiSAF]   obs_groups={'policy': ['policy'], 'critic': ['critic']}
+Actor MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=12, bias=True)
+)
+Critic MLP: MLP(
+  (0): Linear(in_features=48, out_features=128, bias=True)
+  (1): ELU(alpha=1.0)
+  (2): Linear(in_features=128, out_features=128, bias=True)
+  (3): ELU(alpha=1.0)
+  (4): Linear(in_features=128, out_features=128, bias=True)
+  (5): ELU(alpha=1.0)
+  (6): Linear(in_features=128, out_features=1, bias=True)
+)
+[HiSAF] RSL-RL load_state_dict returned bool: True
+[HiSAF] Loaded Go2 RSL-RL locomotion checkpoint: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
+[HiSAF] RSL-RL locomotion policy class: ActorCritic
+[HiSAF] locomotion adapter loaded: mode=rsl_rl_checkpoint, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
+[HiSAF] Installed Transformer Runner model patch for play
+==================================================
+Shared model (roles): ['policy', 'value']
+==================================================
+
+class SharedModel(GaussianMixin,DeterministicMixin, Model):
+    def __init__(self, observation_space, action_space, device):
+        Model.__init__(self, observation_space, action_space, device)
+        GaussianMixin.__init__(
+            self,
+            clip_actions=True,
+            clip_log_std=True,
+            min_log_std=-20.0,
+            max_log_std=2.0,
+            reduction="sum",
+            role="policy",
+        )
+        DeterministicMixin.__init__(self, clip_actions=False, role="value")
+
+        self.net_container = nn.Sequential(
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=256),
+            nn.ELU(),
+            nn.LazyLinear(out_features=128),
+            nn.ELU(),
+        )
+        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
+        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
+        self.value_layer = nn.LazyLinear(out_features=1)
+
+    def act(self, inputs, role):
+        if role == "policy":
+            return GaussianMixin.act(self, inputs, role)
+        elif role == "value":
+            return DeterministicMixin.act(self, inputs, role)
+    
+    def compute(self, inputs, role=""):
+        if role == "policy":
+            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+            net = self.net_container(states)
+            self._shared_output = net
+            output = self.policy_layer(net)
+            return output, self.log_std_parameter, {}
+        elif role == "value":
+            if self._shared_output is None:
+                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
+                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
+                net = self.net_container(states)
+                shared_output = net
+            else:
+                shared_output = self._shared_output
+            self._shared_output = None
+            output = self.value_layer(shared_output)
+            return output, {}
+    
+--------------------------------------------------
+[HiSAF] skrl generated model keys: ['agent']
+[HiSAF] HISAF_MODEL_TYPE=temporal_predictive_transformer
+[HiSAF] Model class=HiSAFPredictiveTransformerSharedModel
+[HiSAF] Using HiSAF registry model for nested agent policy/value in play
+HiSAFPredictiveTransformerSharedModel(
+  (frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=256, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (goal_encoder): Sequential(
+    (0): Linear(in_features=2, out_features=64, bias=True)
+    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=64, out_features=64, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (bev_input_proj): Sequential(
+    (0): Linear(in_features=128, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (goal_query_proj): Sequential(
+    (0): Linear(in_features=64, out_features=128, bias=True)
+    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (2): ELU(alpha=1.0)
+  )
+  (temporal_encoder): TransformerEncoder(
+    (layers): ModuleList(
+      (0-1): 2 x TransformerEncoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (goal_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0-1): 2 x TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (future_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (decision_decoder): TransformerDecoder(
+    (layers): ModuleList(
+      (0): TransformerDecoderLayer(
+        (self_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (multihead_attn): MultiheadAttention(
+          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
+        )
+        (linear1): Linear(in_features=128, out_features=256, bias=True)
+        (dropout): Dropout(p=0.0, inplace=False)
+        (linear2): Linear(in_features=256, out_features=128, bias=True)
+        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+        (dropout1): Dropout(p=0.0, inplace=False)
+        (dropout2): Dropout(p=0.0, inplace=False)
+        (dropout3): Dropout(p=0.0, inplace=False)
+      )
+    )
+  )
+  (future_frame_head): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=256, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=256, out_features=256, bias=True)
+  )
+  (predicted_frame_encoder): MLPFrameEncoder(
+    (net): Sequential(
+      (0): Linear(in_features=256, out_features=128, bias=True)
+      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (2): ELU(alpha=1.0)
+      (3): Linear(in_features=128, out_features=128, bias=True)
+      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+      (5): ELU(alpha=1.0)
+    )
+  )
+  (current_obs_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (future_rollout_state_proj): Sequential(
+    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=128, out_features=128, bias=True)
+    (2): GELU(approximate='none')
+    (3): Linear(in_features=128, out_features=128, bias=True)
+  )
+  (rollout_query_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (rollout_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (decision_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
+  (post): Sequential(
+    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
+    (1): Linear(in_features=192, out_features=192, bias=True)
+    (2): ELU(alpha=1.0)
+    (3): Linear(in_features=192, out_features=192, bias=True)
+    (4): ELU(alpha=1.0)
+  )
+  (policy_layer): Linear(in_features=192, out_features=9, bias=True)
+  (value_layer): Linear(in_features=192, out_features=1, bias=True)
+)
+[HiSAF][WARN] HISAF_SKIP_CHECKPOINT_LOAD=1; skip loading model checkpoint: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-25_01-59-09_ppo_torch_current_stage_dual_hidden_predictive_5step_3ms_basic_reward_8000iter_2048env/checkpoints/agent_256000.pt
+[HiSAF][WARN] Agent weights are random. Intended only for policy-to-loco velocity probe.
+[HiSAF] HISAF_PLAY_MAX_STEPS=600
+[HiSAF][LOCO_DEBUG] HISAF_DEBUG_POLICY_COMMAND active: vx_id=2, vy_id=1, wz_id=1, logit=10.0
+[HiSAF][LOCO_OBS_DEBUG]
+  obs_shape: (1, 48)
+  command_b_0: [0.6000000238418579, 0.0, 0.0]
+  obs_0_all: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.6000000238418579, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  obs_0_base_lin_vel: [0.0, 0.0, 0.0]
+  obs_0_base_ang_vel: [0.0, 0.0, 0.0]
+  obs_0_projected_gravity: [0.0, 0.0, -1.0]
+  obs_0_command_slice_9_12: [0.6000000238418579, 0.0, 0.0]
+  obs_0_joint_pos_slice_12_24: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  obs_0_joint_vel_slice_24_36: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  obs_0_last_action_slice_36_48: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  last_action_0: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+[HiSAF][LOCO_DEBUG]
+  step: 0
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [0.6000000238418579, 0.0, 0.0]
+  locomotion_command_0: [0.6000000238418579, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 1.0
+  locomotion_publish_timer_0: 0.10000000149011612
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -0.418922483921051, 0.10728879272937775, -1.0, -1.0, 0.475385844707489, 1.0, 1.0, 0.5908681154251099]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.6952694058418274, 0.8268222212791443, 0.75, 0.75, -1.3811535835266113, -1.25, -1.25, -1.352283000946045]
+  root_lin_vel_b_mean: [0.0, 0.0, 0.0]
+  root_ang_vel_b_mean: [0.0, 0.0, 0.0]
+  root_lin_vel_b_0: [0.0, 0.0, 0.0]
+  root_ang_vel_b_0: [0.0, 0.0, 0.0]
+  root_pos_w_0: [0.0, 0.0, 0.4000000059604645]
+[HiSAF][LOCO_DEBUG]
+  step: 30
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -0.19999997317790985
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 1.0, 1.0, -0.46927446126937866, 0.9794529676437378, 1.0, 0.004715815186500549, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0499999523162842, 1.0499999523162842, 0.8826813697814941, 1.2448632717132568, -1.25, -1.4988210201263428, -1.75, -1.25]
+  root_lin_vel_b_mean: [0.9537505507469177, 0.0969436764717102, 0.0913449302315712]
+  root_ang_vel_b_mean: [0.19474241137504578, 0.012775478884577751, 0.3449249565601349]
+  root_lin_vel_b_0: [0.9537505507469177, 0.0969436764717102, 0.0913449302315712]
+  root_ang_vel_b_0: [0.19474241137504578, 0.012775478884577751, 0.3449249565601349]
+  root_pos_w_0: [0.2639068067073822, -0.012996970675885677, 0.3132456839084625]
+[HiSAF][LOCO_DEBUG]
+  step: 60
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -0.7999997735023499
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, -0.04291800037026405, 0.05342991277575493, -1.0, 0.40747231245040894, 1.0, 0.4577156901359558, -0.769290030002594]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.7892705202102661, 1.0133575201034546, 0.75, -1.3981319665908813, -1.25, -1.3855711221694946, -1.6923224925994873]
+  root_lin_vel_b_mean: [1.16298508644104, -0.010392391122877598, -0.09947504848241806]
+  root_ang_vel_b_mean: [-0.5916526913642883, -0.02562248334288597, 0.5956382155418396]
+  root_lin_vel_b_0: [1.16298508644104, -0.010392391122877598, -0.09947504848241806]
+  root_ang_vel_b_0: [-0.5916526913642883, -0.02562248334288597, 0.5956382155418396]
+  root_pos_w_0: [0.9005179405212402, -0.0640626847743988, 0.3195711374282837]
+[HiSAF][LOCO_DEBUG]
+  step: 90
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -1.3999992609024048
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -0.43744003772735596, 0.48313918709754944, 0.36832427978515625, -1.0, -0.9919614791870117, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.6906399726867676, 0.9207848310470581, 1.092081069946289, 0.75, -1.747990369796753, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.0618187189102173, -0.037693750113248825, -0.05802471563220024]
+  root_ang_vel_b_mean: [-0.2212069034576416, 0.48146235942840576, 0.09908026456832886]
+  root_lin_vel_b_0: [1.0618187189102173, -0.037693750113248825, -0.05802471563220024]
+  root_ang_vel_b_0: [-0.2212069034576416, 0.48146235942840576, 0.09908026456832886]
+  root_pos_w_0: [1.5470213890075684, -0.07689453661441803, 0.3256148397922516]
+[HiSAF][LOCO_OBS_DEBUG]
+  obs_shape: (1, 48)
+  command_b_0: [2.0, 0.0, 0.0]
+  obs_0_all: [2.1984496116638184, 0.016187621280550957, -0.058133579790592194, 0.42227935791015625, 0.01664748601615429, -0.10944677144289017, -0.061114151030778885, 0.04615609720349312, -0.9970630407333374, 2.0, 0.0, 0.0, -0.31918656826019287, 0.2714254558086395, -0.3482554256916046, 0.33277249336242676, 0.24765831232070923, -0.43133869767189026, -0.26747578382492065, 0.2564345598220825, -0.08969175815582275, 0.10108625888824463, -0.24916493892669678, -0.07683825492858887, -0.079193115234375, -0.031889550387859344, -0.09602787345647812, -0.10298013687133789, 0.11506348848342896, -0.14507165551185608, 0.21836510300636292, 0.08381780236959457, 0.0956011414527893, 0.21838687360286713, -0.05049406364560127, 0.12374221533536911, -1.0, 1.0, -1.0, 1.0, 0.13789509236812592, -1.0, -0.8939751982688904, 0.4892824590206146, 1.0, 0.8666858077049255, 0.6005176305770874, 0.3001174330711365]
+  obs_0_base_lin_vel: [2.1984496116638184, 0.016187621280550957, -0.058133579790592194]
+  obs_0_base_ang_vel: [0.42227935791015625, 0.01664748601615429, -0.10944677144289017]
+  obs_0_projected_gravity: [-0.061114151030778885, 0.04615609720349312, -0.9970630407333374]
+  obs_0_command_slice_9_12: [2.0, 0.0, 0.0]
+  obs_0_joint_pos_slice_12_24: [-0.31918656826019287, 0.2714254558086395, -0.3482554256916046, 0.33277249336242676, 0.24765831232070923, -0.43133869767189026, -0.26747578382492065, 0.2564345598220825, -0.08969175815582275, 0.10108625888824463, -0.24916493892669678, -0.07683825492858887]
+  obs_0_joint_vel_slice_24_36: [-0.079193115234375, -0.031889550387859344, -0.09602787345647812, -0.10298013687133789, 0.11506348848342896, -0.14507165551185608, 0.21836510300636292, 0.08381780236959457, 0.0956011414527893, 0.21838687360286713, -0.05049406364560127, 0.12374221533536911]
+  obs_0_last_action_slice_36_48: [-1.0, 1.0, -1.0, 1.0, 0.13789509236812592, -1.0, -0.8939751982688904, 0.4892824590206146, 1.0, 0.8666858077049255, 0.6005176305770874, 0.3001174330711365]
+  last_action_0: [-1.0, 1.0, -1.0, 1.0, 0.13789509236812592, -1.0, -0.8939751982688904, 0.4892824590206146, 1.0, 0.8666858077049255, 0.6005176305770874, 0.3001174330711365]
+[HiSAF][LOCO_DEBUG]
+  step: 120
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -1.999998688697815
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.1170191541314125, -0.7566397190093994, -0.2976428270339966, 0.3738502264022827, 0.8524805903434753, 1.0, 0.910209596157074, -0.3458307385444641]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8292548060417175, 0.6108400821685791, 0.9255893230438232, 1.093462586402893, -1.2868798971176147, -1.25, -1.2724475860595703, -1.5864577293395996]
+  root_lin_vel_b_mean: [1.0992248058319092, 0.008093810640275478, -0.029066789895296097]
+  root_ang_vel_b_mean: [1.689117431640625, 0.06658994406461716, -0.43778708577156067]
+  root_lin_vel_b_0: [1.0992248058319092, 0.008093810640275478, -0.029066789895296097]
+  root_ang_vel_b_0: [1.689117431640625, 0.06658994406461716, -0.43778708577156067]
+  root_pos_w_0: [2.192692995071411, -0.018982410430908203, 0.3212066888809204]
+[HiSAF][LOCO_DEBUG]
+  step: 150
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -2.5999982357025146
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.923193097114563, -0.30821776390075684, -1.0, 0.48324111104011536, 1.0, -0.936291515827179, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.030798316001892, 0.7229455709457397, 0.75, 1.1208102703094482, -1.25, -1.7340729236602783, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.0422279834747314, -0.03700169175863266, 0.010723447427153587]
+  root_ang_vel_b_mean: [-0.032485079020261765, -0.40766873955726624, 0.2603628933429718]
+  root_lin_vel_b_0: [1.0422279834747314, -0.03700169175863266, 0.010723447427153587]
+  root_ang_vel_b_0: [-0.032485079020261765, -0.40766873955726624, 0.2603628933429718]
+  root_pos_w_0: [2.827965497970581, 0.10986928641796112, 0.32145002484321594]
+[HiSAF][LOCO_DEBUG]
+  step: 180
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -3.199997663497925
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -0.9836276173591614, 0.47042641043663025, -0.20055212080478668, -1.0, 0.7386096119880676, 1.0, -0.5348661541938782, -0.06377319991588593]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.5540931224822998, 0.9176065921783447, 0.9498619437217712, 0.75, -1.3153475522994995, -1.25, -1.6337165832519531, -1.5159432888031006]
+  root_lin_vel_b_mean: [1.1178488731384277, -0.04097411409020424, -0.05247528478503227]
+  root_ang_vel_b_mean: [-0.1642705798149109, 0.005285392515361309, 0.7330277562141418]
+  root_lin_vel_b_0: [1.1178488731384277, -0.04097411409020424, -0.05247528478503227]
+  root_ang_vel_b_0: [-0.1642705798149109, 0.005285392515361309, 0.7330277562141418]
+  root_pos_w_0: [3.444732904434204, 0.316216379404068, 0.3174184262752533]
+[HiSAF][LOCO_DEBUG]
+  step: 210
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -3.799997091293335
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, 0.02340755984187126, 0.16316835582256317, -1.0, -0.4595160186290741, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.8058518767356873, 1.0407921075820923, 0.75, -1.6148790121078491, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.1024296283721924, -0.04098879545927048, -0.11211541295051575]
+  root_ang_vel_b_mean: [-0.017553357407450676, -0.06572511047124863, 0.48747819662094116]
+  root_lin_vel_b_0: [1.1024296283721924, -0.04098879545927048, -0.11211541295051575]
+  root_ang_vel_b_0: [-0.017553357407450676, -0.06572511047124863, 0.48747819662094116]
+  root_pos_w_0: [4.023376941680908, 0.5953735113143921, 0.3225833773612976]
+[HiSAF][LOCO_OBS_DEBUG]
+  obs_shape: (1, 48)
+  command_b_0: [2.0, 0.0, 0.0]
+  obs_0_all: [2.1116673946380615, -0.07660597562789917, 0.07257255911827087, -0.0015410147607326508, 0.17130665481090546, -0.07045270502567291, -0.045796893537044525, 0.002764953300356865, -0.9989469647407532, 2.0, 0.0, 0.0, -0.35405606031417847, 0.2520071566104889, -0.3866438865661621, 0.2849256694316864, 0.3090389370918274, -0.32087796926498413, -0.16183805465698242, 0.20779156684875488, -0.005514860153198242, 0.016602277755737305, -0.2241840362548828, -0.12946593761444092, 0.007742388639599085, 0.01970486529171467, 0.0059236325323581696, -0.019633067771792412, 0.07337001711130142, 0.1732977032661438, 0.11296265572309494, -0.2663709819316864, 0.08970559388399124, -0.12023250013589859, 0.05784931778907776, -0.21718965470790863, -1.0, 1.0, -1.0, 1.0, 0.17233678698539734, -0.32578733563423157, 0.014170955866575241, 0.024134963750839233, 0.22923269867897034, 1.0, 1.0, -1.0]
+  obs_0_base_lin_vel: [2.1116673946380615, -0.07660597562789917, 0.07257255911827087]
+  obs_0_base_ang_vel: [-0.0015410147607326508, 0.17130665481090546, -0.07045270502567291]
+  obs_0_projected_gravity: [-0.045796893537044525, 0.002764953300356865, -0.9989469647407532]
+  obs_0_command_slice_9_12: [2.0, 0.0, 0.0]
+  obs_0_joint_pos_slice_12_24: [-0.35405606031417847, 0.2520071566104889, -0.3866438865661621, 0.2849256694316864, 0.3090389370918274, -0.32087796926498413, -0.16183805465698242, 0.20779156684875488, -0.005514860153198242, 0.016602277755737305, -0.2241840362548828, -0.12946593761444092]
+  obs_0_joint_vel_slice_24_36: [0.007742388639599085, 0.01970486529171467, 0.0059236325323581696, -0.019633067771792412, 0.07337001711130142, 0.1732977032661438, 0.11296265572309494, -0.2663709819316864, 0.08970559388399124, -0.12023250013589859, 0.05784931778907776, -0.21718965470790863]
+  obs_0_last_action_slice_36_48: [-1.0, 1.0, -1.0, 1.0, 0.17233678698539734, -0.32578733563423157, 0.014170955866575241, 0.024134963750839233, 0.22923269867897034, 1.0, 1.0, -1.0]
+  last_action_0: [-1.0, 1.0, -1.0, 1.0, 0.17233678698539734, -0.32578733563423157, 0.014170955866575241, 0.024134963750839233, 0.22923269867897034, 1.0, 1.0, -1.0]
+[HiSAF][LOCO_DEBUG]
+  step: 240
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -4.399996757507324
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.3374983072280884, 0.2917272746562958, 0.36616113781929016, -0.3822355568408966, -0.6491603851318359, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8843746185302734, 0.8729318380355835, 1.0915403366088867, 0.9044411182403564, -1.662290096282959, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.0558336973190308, -0.038302987813949585, 0.03628627955913544]
+  root_ang_vel_b_mean: [-0.006164059042930603, 0.6852266192436218, -0.28181082010269165]
+  root_lin_vel_b_0: [1.0558336973190308, -0.038302987813949585, 0.03628627955913544]
+  root_ang_vel_b_0: [-0.006164059042930603, 0.6852266192436218, -0.28181082010269165]
+  root_pos_w_0: [4.569175720214844, 0.9466072916984558, 0.3247881233692169]
+[HiSAF][LOCO_DEBUG]
+  step: 270
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -4.999996185302734
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.3665044903755188, -1.0, -1.0, 0.36045509576797485, 1.0, 0.07077546417713165, -0.8561490178108215, 0.8751689791679382]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8916261196136475, 0.550000011920929, 0.75, 1.0901137590408325, -1.25, -1.4823061227798462, -1.714037299156189, -1.281207799911499]
+  root_lin_vel_b_mean: [1.067049264907837, -0.017296746373176575, -0.057765085250139236]
+  root_ang_vel_b_mean: [-0.7212774157524109, -0.5555291175842285, -0.37907665967941284]
+  root_lin_vel_b_0: [1.067049264907837, -0.017296746373176575, -0.057765085250139236]
+  root_ang_vel_b_0: [-0.7212774157524109, -0.5555291175842285, -0.37907665967941284]
+  root_pos_w_0: [5.074390888214111, 1.3510029315948486, 0.3215167820453644]
+[HiSAF][LOCO_DEBUG]
+  step: 300
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -5.5999956130981445
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.952366054058075, 0.7496681809425354, -0.6403538584709167, 0.5364810228347778, 1.0, 0.08741049468517303, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0380915403366089, 0.9874170422554016, 0.8399115204811096, 1.134120225906372, -1.25, -1.4781473875045776, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.0255634784698486, -0.03426644206047058, 0.07029099762439728]
+  root_ang_vel_b_mean: [0.2271001935005188, -0.10347476601600647, 0.6963692307472229]
+  root_lin_vel_b_0: [1.0255634784698486, -0.03426644206047058, 0.07029099762439728]
+  root_ang_vel_b_0: [0.2271001935005188, -0.10347476601600647, 0.6963692307472229]
+  root_pos_w_0: [5.532227039337158, 1.8132272958755493, 0.3191101551055908]
+[HiSAF][LOCO_DEBUG]
+  step: 330
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: 0.03999999910593033
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.8884246945381165, 1.0, 0.9849357604980469, 0.3403811752796173, 1.0, 0.49116700887680054, 1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 1.0221061706542969, 1.0499999523162842, 1.2462339401245117, 1.0850952863693237, -1.25, -1.3772082328796387, -1.25, -1.25]
+  root_lin_vel_b_mean: [0.5822370648384094, 0.03178328648209572, -0.14228016138076782]
+  root_ang_vel_b_mean: [0.45973435044288635, -0.28422650694847107, -0.4541008770465851]
+  root_lin_vel_b_0: [0.5822370648384094, 0.03178328648209572, -0.14228016138076782]
+  root_ang_vel_b_0: [0.45973435044288635, -0.28422650694847107, -0.4541008770465851]
+  root_pos_w_0: [0.07668961584568024, 0.011314800940454006, 0.31234222650527954]
+[HiSAF][LOCO_OBS_DEBUG]
+  obs_shape: (1, 48)
+  command_b_0: [2.0, 0.0, 0.0]
+  obs_0_all: [2.139777183532715, -0.04328841716051102, 0.04123446345329285, -0.014911170117557049, -0.02518504112958908, 0.04429120942950249, -0.015172760002315044, 0.010520632378757, -0.9998295307159424, 2.0, 0.0, 0.0, -0.30709269642829895, 0.259188175201416, -0.2700146436691284, 0.3725225031375885, -0.10312527418136597, 0.3208896517753601, -0.19780981540679932, -0.02491772174835205, -0.1502079963684082, -0.01714468002319336, -0.22405028343200684, -0.19489669799804688, 0.0017645651241764426, -0.010395252145826817, -0.053420841693878174, 0.012754827737808228, 0.17321603000164032, -0.08329867571592331, -0.4026488959789276, 0.15136829018592834, -0.005208839662373066, -0.08677619695663452, -0.07573413103818893, 0.05296320468187332, -1.0, 1.0, -1.0, 1.0, 0.9573431611061096, 0.31093648076057434, -1.0, 0.4552931487560272, 1.0, -0.37233632802963257, -1.0, 1.0]
+  obs_0_base_lin_vel: [2.139777183532715, -0.04328841716051102, 0.04123446345329285]
+  obs_0_base_ang_vel: [-0.014911170117557049, -0.02518504112958908, 0.04429120942950249]
+  obs_0_projected_gravity: [-0.015172760002315044, 0.010520632378757, -0.9998295307159424]
+  obs_0_command_slice_9_12: [2.0, 0.0, 0.0]
+  obs_0_joint_pos_slice_12_24: [-0.30709269642829895, 0.259188175201416, -0.2700146436691284, 0.3725225031375885, -0.10312527418136597, 0.3208896517753601, -0.19780981540679932, -0.02491772174835205, -0.1502079963684082, -0.01714468002319336, -0.22405028343200684, -0.19489669799804688]
+  obs_0_joint_vel_slice_24_36: [0.0017645651241764426, -0.010395252145826817, -0.053420841693878174, 0.012754827737808228, 0.17321603000164032, -0.08329867571592331, -0.4026488959789276, 0.15136829018592834, -0.005208839662373066, -0.08677619695663452, -0.07573413103818893, 0.05296320468187332]
+  obs_0_last_action_slice_36_48: [-1.0, 1.0, -1.0, 1.0, 0.9573431611061096, 0.31093648076057434, -1.0, 0.4552931487560272, 1.0, -0.37233632802963257, -1.0, 1.0]
+  last_action_0: [-1.0, 1.0, -1.0, 1.0, 0.9573431611061096, 0.31093648076057434, -1.0, 0.4552931487560272, 1.0, -0.37233632802963257, -1.0, 1.0]
+[HiSAF][LOCO_DEBUG]
+  step: 360
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -0.5600000023841858
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.7879889607429504, -0.2348141372203827, -1.0, 0.37265127897262573, 1.0, -0.8269355297088623, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9969972372055054, 0.7412964701652527, 0.75, 1.0931627750396729, -1.25, -1.7067339420318604, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.0698885917663574, -0.02164420858025551, 0.020617231726646423]
+  root_ang_vel_b_mean: [-0.059644680470228195, -0.10074016451835632, 0.17716483771800995]
+  root_lin_vel_b_0: [1.0698885917663574, -0.02164420858025551, 0.020617231726646423]
+  root_ang_vel_b_0: [-0.059644680470228195, -0.10074016451835632, 0.17716483771800995]
+  root_pos_w_0: [0.6395387649536133, 0.0175030417740345, 0.3210851550102234]
+[HiSAF][LOCO_DEBUG]
+  step: 390
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -1.1599994897842407
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, 0.3291584551334381, -0.18572692573070526, -1.0, 0.7361992001533508, 1.0, -0.25538596510887146, -0.3064097762107849]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.8822896480560303, 0.9535682797431946, 0.75, -1.3159501552581787, -1.25, -1.563846468925476, -1.5766024589538574]
+  root_lin_vel_b_mean: [1.1309303045272827, -0.02899685688316822, -0.06359058618545532]
+  root_ang_vel_b_mean: [-0.20845523476600647, 0.03022257424890995, 0.7140436768531799]
+  root_lin_vel_b_0: [1.1309303045272827, -0.02899685688316822, -0.06359058618545532]
+  root_ang_vel_b_0: [-0.20845523476600647, 0.03022257424890995, 0.7140436768531799]
+  root_pos_w_0: [1.2944350242614746, 0.04733201116323471, 0.3177168667316437]
+[HiSAF][LOCO_DEBUG]
+  step: 420
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -1.7599989175796509
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, 0.3236582577228546, 0.22378845512866974, -1.0, -0.844173014163971, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.880914568901062, 1.0559470653533936, 0.75, -1.7110432386398315, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.0924824476242065, -0.032169416546821594, -0.09405627101659775]
+  root_ang_vel_b_mean: [0.13616707921028137, 0.019851436838507652, 0.35015150904655457]
+  root_lin_vel_b_0: [1.0924824476242065, -0.032169416546821594, -0.09405627101659775]
+  root_ang_vel_b_0: [0.13616707921028137, 0.019851436838507652, 0.35015150904655457]
+  root_pos_w_0: [1.9306265115737915, 0.1385643184185028, 0.32438549399375916]
+[HiSAF][LOCO_DEBUG]
+  step: 450
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -2.3599984645843506
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.24108506739139557, -0.15583683550357819, 0.10335840284824371, -0.03340825438499451, -0.04622924327850342, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8602712750434875, 0.7610408067703247, 1.0258395671844482, 0.9916479587554932, -1.5115573406219482, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.082453727722168, -0.016509544104337692, 0.02701999805867672]
+  root_ang_vel_b_mean: [1.3297303915023804, 0.3698211908340454, -0.3482045531272888]
+  root_lin_vel_b_0: [1.082453727722168, -0.016509544104337692, 0.02701999805867672]
+  root_ang_vel_b_0: [1.3297303915023804, 0.3698211908340454, -0.3482045531272888]
+  root_pos_w_0: [2.5571248531341553, 0.30684521794319153, 0.32267889380455017]
+[HiSAF][LOCO_OBS_DEBUG]
+  obs_shape: (1, 48)
+  command_b_0: [2.0, 0.0, 0.0]
+  obs_0_all: [2.110154151916504, -0.06650818884372711, -0.0585763119161129, -0.16375689208507538, -0.1369020789861679, -0.024601710960268974, -0.03333120048046112, 0.04842230677604675, -0.9982706308364868, 2.0, 0.0, 0.0, -0.32800158858299255, 0.2613174617290497, -0.27966412901878357, 0.3503760099411011, 0.05867123603820801, 0.12466686964035034, -0.31045329570770264, 0.07993769645690918, -0.16170132160186768, -0.12685728073120117, -0.25109338760375977, -0.15958631038665771, 0.04080256447196007, -0.0010036968160420656, -0.049770794808864594, 0.039253201335668564, 0.17879964411258698, -0.4828176498413086, -0.23343555629253387, 0.1690077930688858, 0.03357945382595062, -0.19687704741954803, -0.05945788696408272, 0.049703627824783325, -1.0, 1.0, -1.0, 1.0, 0.9142767190933228, -0.3470919728279114, -1.0, 0.4761188328266144, 1.0, -0.9358807802200317, -1.0, 1.0]
+  obs_0_base_lin_vel: [2.110154151916504, -0.06650818884372711, -0.0585763119161129]
+  obs_0_base_ang_vel: [-0.16375689208507538, -0.1369020789861679, -0.024601710960268974]
+  obs_0_projected_gravity: [-0.03333120048046112, 0.04842230677604675, -0.9982706308364868]
+  obs_0_command_slice_9_12: [2.0, 0.0, 0.0]
+  obs_0_joint_pos_slice_12_24: [-0.32800158858299255, 0.2613174617290497, -0.27966412901878357, 0.3503760099411011, 0.05867123603820801, 0.12466686964035034, -0.31045329570770264, 0.07993769645690918, -0.16170132160186768, -0.12685728073120117, -0.25109338760375977, -0.15958631038665771]
+  obs_0_joint_vel_slice_24_36: [0.04080256447196007, -0.0010036968160420656, -0.049770794808864594, 0.039253201335668564, 0.17879964411258698, -0.4828176498413086, -0.23343555629253387, 0.1690077930688858, 0.03357945382595062, -0.19687704741954803, -0.05945788696408272, 0.049703627824783325]
+  obs_0_last_action_slice_36_48: [-1.0, 1.0, -1.0, 1.0, 0.9142767190933228, -0.3470919728279114, -1.0, 0.4761188328266144, 1.0, -0.9358807802200317, -1.0, 1.0]
+  last_action_0: [-1.0, 1.0, -1.0, 1.0, 0.9142767190933228, -0.3470919728279114, -1.0, 0.4761188328266144, 1.0, -0.9358807802200317, -1.0, 1.0]
+[HiSAF][LOCO_DEBUG]
+  step: 480
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -2.9599978923797607
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.6911355257034302, -1.0, -1.0, 0.4048829972743988, 1.0, -0.6002030372619629, -1.0, 1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.9727839231491089, 0.550000011920929, 0.75, 1.101220726966858, -1.25, -1.6500507593154907, -1.75, -1.25]
+  root_lin_vel_b_mean: [1.055077075958252, -0.033254094421863556, -0.02928815595805645]
+  root_ang_vel_b_mean: [-0.6550275683403015, -0.5476083159446716, -0.0984068438410759]
+  root_lin_vel_b_0: [1.055077075958252, -0.033254094421863556, -0.02928815595805645]
+  root_ang_vel_b_0: [-0.6550275683403015, -0.5476083159446716, -0.0984068438410759]
+  root_pos_w_0: [3.160287857055664, 0.5408390760421753, 0.3216054141521454]
+[HiSAF][LOCO_DEBUG]
+  step: 510
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -3.559997320175171
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.32848525047302246, 1.0, -0.2566026449203491, 0.003961831331253052, 1.0, 0.6254410147666931, -1.0, 0.7041543126106262]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8821213245391846, 1.0499999523162842, 0.9358493089675903, 1.0009905099868774, -1.25, -1.3436397314071655, -1.75, -1.3239613771438599]
+  root_lin_vel_b_mean: [1.0351591110229492, -0.04072974622249603, 0.04180130735039711]
+  root_ang_vel_b_mean: [-0.054328445345163345, 0.08132311701774597, 0.7754855751991272]
+  root_lin_vel_b_0: [1.0351591110229492, -0.04072974622249603, 0.04180130735039711]
+  root_ang_vel_b_0: [-0.054328445345163345, 0.08132311701774597, 0.7754855751991272]
+  root_pos_w_0: [3.7331416606903076, 0.848921000957489, 0.3181479573249817]
+[HiSAF][LOCO_DEBUG]
+  step: 540
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -4.15999698638916
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, -1.0, -0.1602451056241989, 0.11157646775245667, -1.0, 0.005091339349746704, 1.0, 0.9523773193359375, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.550000011920929, 0.7599387168884277, 1.027894139289856, 0.75, -1.4987272024154663, -1.25, -1.2619056701660156, -1.75]
+  root_lin_vel_b_mean: [1.1379649639129639, -0.03127835690975189, -0.11227944493293762]
+  root_ang_vel_b_mean: [-0.3477092385292053, -0.11520002037286758, 0.6260841488838196]
+  root_lin_vel_b_0: [1.1379649639129639, -0.03127835690975189, -0.11227944493293762]
+  root_ang_vel_b_0: [-0.3477092385292053, -0.11520002037286758, 0.6260841488838196]
+  root_pos_w_0: [4.257082462310791, 1.2248444557189941, 0.3214373290538788]
+[HiSAF][LOCO_DEBUG]
+  step: 570
+  locomotion_policy: RslRlGo2FlatLocomotion
+  selected_vx_ids[0:8]: [2]
+  selected_vy_ids[0:8]: [1]
+  selected_wz_ids[0:8]: [1]
+  selected_direction_ids[0:8]: [0]
+  selected_yaw_ids[0:8]: [1]
+  locomotion_command_mean: [2.0, 0.0, 0.0]
+  locomotion_command_0: [2.0, 0.0, 0.0]
+  locomotion_desired_command_0: [2.0, 0.0, 0.0]
+  locomotion_update_rate: 0.0
+  locomotion_publish_timer_0: -4.75999641418457
+  locomotion_action_absmax: 1.0
+  locomotion_action_0: [-1.0, 1.0, -1.0, 1.0, 0.0902179628610611, 0.4019353687763214, 0.47732293605804443, -1.0, -0.9062979817390442, 1.0, 1.0, -1.0]
+  joint_delta_absmax: 0.25
+  joint_target_0: [-0.15000000596046448, 0.15000000596046448, -0.15000000596046448, 0.15000000596046448, 0.8225545287132263, 0.9004838466644287, 1.1193307638168335, 0.75, -1.7265745401382446, -1.25, -1.25, -1.75]
+  root_lin_vel_b_mean: [1.0493472814559937, -0.0457933247089386, -0.01431015133857727]
+  root_ang_vel_b_mean: [-0.7880165576934814, 0.7842770218849182, -0.12381092458963394]
+  root_lin_vel_b_0: [1.0493472814559937, -0.0457933247089386, -0.01431015133857727]
+  root_ang_vel_b_0: [-0.7880165576934814, 0.7842770218849182, -0.12381092458963394]
+  root_pos_w_0: [4.736287593841553, 1.6595982313156128, 0.325860857963562]
+[HiSAF] Reached HISAF_PLAY_MAX_STEPS=600; exiting play loop
+Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
+[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260626_040209.log
+2026-06-25T20:02:09Z [61ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
+2026-06-25T20:02:10Z [280ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
+2026-06-25T20:02:10Z [408ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
+2026-06-25T20:02:10Z [414ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
+2026-06-25T20:02:12Z [2,424ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+2026-06-25T20:02:12Z [2,424ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 550.107.02    | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|---------------------------------------------------------------------------------------------|
+| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
+|     |                                  |        |     |            | 2204      | afcb5f3e.. |
+|     |                                  |        |     |            | 1         |            |
+|---------------------------------------------------------------------------------------------|
+| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
+|     |                                  |        |     |            | 4680      | 86808046.. |
+|     |                                  |        |     |            | 0         |            |
+|=============================================================================================|
+| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-124-generic
+| Processor: 12th Gen Intel(R) Core(TM) i7-12700
+| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
+| Available Cores:  20 
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 39850 | Free Memory: 35152
+| Total Page/Swap (MB): 2047 | Free Page/Swap: 2043
+|---------------------------------------------------------------------------------------------|
+2026-06-25T20:02:12Z [2,519ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.

@@ -1,0 +1,2439 @@
+HiSAF Task / Scenario Logic Audit Summary
+Generated: 2026-06-03T18:23:35
+========================================================================================================================
+
+1. Key config attrs
+========================================================================================================================
+observation_space = 1026
+action_space = 16
+episode_length_s = 20.0
+decimation = 4
+goal_x = 12.0
+road_width = 4.0
+reached_goal_radius = <NOT FOUND>
+goal_stop_radius = 0.6
+base_command_vx = 1.0
+max_command_vx = 1.0
+max_command_wz = 1.0
+command_smoothing_alpha = 0.7
+enabled_scenarios = (SCENARIO_BASELINE, SCENARIO_STATIC_CENTER, SCENARIO_STATIC_OFFSET, SCENARIO_DYNAMIC_CROSSING)
+force_scenario = -1
+obstacle_radius = 0.35
+obstacle_speed = <NOT FOUND>
+obstacle_y_min = <NOT FOUND>
+obstacle_y_max = <NOT FOUND>
+obstacle_x = <NOT FOUND>
+dynamic_obstacle_speed = <NOT FOUND>
+dynamic_obstacle_y_min = <NOT FOUND>
+dynamic_obstacle_y_max = <NOT FOUND>
+scenario_sampling_weights = <NOT FOUND>
+reward_progress_weight = 60.0
+reward_goal_distance_delta_weight = 45.0
+reward_goal_distance_weight = 0.5
+reward_reached_goal_weight = 180.0
+reward_goal_stop_weight = 8.0
+reward_stop_penalty = 3.0
+reward_dynamic_stop_weight = 2.0
+reward_collision_weight = 18.0
+reward_proximity_weight = 0.8
+reward_too_close_weight = 0.8
+
+2. Scenario / obstacle / reset methods
+========================================================================================================================
+
+------------------------------------------------------------------------------------------------------------------------
+_reset_idx
+------------------------------------------------------------------------------------------------------------------------
+    def _reset_idx(self, env_ids: torch.Tensor | None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        super()._reset_idx(env_ids)
+
+        num_reset = len(env_ids)
+
+        root_state = self.robot.data.default_root_state[env_ids].clone()
+        joint_pos = self.robot.data.default_joint_pos[env_ids].clone()
+        joint_vel = self.robot.data.default_joint_vel[env_ids].clone()
+
+        root_state[:, 0] = 0.0
+        root_state[:, 1] = 0.0
+
+        if bool(self.cfg.locomotion_reset_randomize):
+            root_state[:, 0] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+            root_state[:, 1] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+
+            yaw = torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_yaw_range), float(self.cfg.reset_base_yaw_range)
+            )
+            root_state[:, 3:7] = self._yaw_to_quat_wxyz(yaw)
+
+            root_state[:, 7:10] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_lin_vel_range), float(self.cfg.reset_base_lin_vel_range)
+            )
+            root_state[:, 10:13] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_ang_vel_range), float(self.cfg.reset_base_ang_vel_range)
+            )
+
+            joint_noise = torch.empty(joint_pos.shape, device=self.device).uniform_(
+                -float(self.cfg.reset_joint_pos_noise), float(self.cfg.reset_joint_pos_noise)
+            )
+            joint_pos = joint_pos + joint_noise
+            joint_vel[:] = 0.0
+
+        root_state[:, :3] += self.scene.env_origins[env_ids]
+
+        self.robot.write_root_pose_to_sim(root_state[:, :7], env_ids)
+        self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
+        self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
+
+        if self.cfg.force_scenario >= 0:
+            scenario_ids = torch.full(
+                (num_reset,),
+                int(self.cfg.force_scenario),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+            scenario_ids = enabled[sample_idx]
+
+        self.scenario_ids[env_ids] = scenario_ids
+
+        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += 100.0
+        self.obstacle_pos_w[env_ids, 1] += 100.0
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+
+        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+        if len(center_ids) > 0:
+            n = len(center_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            y = -0.15 + torch.rand(n, device=self.device) * 0.3
+            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+            self.obstacle_pos_w[center_ids, 0] += x
+            self.obstacle_pos_w[center_ids, 1] += y
+            self.obstacle_pos_w[center_ids, 2] += 0.35
+
+        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+        if len(offset_ids) > 0:
+            n = len(offset_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = side * (0.25 + torch.rand(n, device=self.device) * 0.35)
+            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+            self.obstacle_pos_w[offset_ids, 0] += x
+            self.obstacle_pos_w[offset_ids, 1] += y
+            self.obstacle_pos_w[offset_ids, 2] += 0.35
+
+        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+        if len(dyn_ids) > 0:
+            n = len(dyn_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = -side * 1.1
+            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+            )
+
+            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+            self.obstacle_pos_w[dyn_ids, 0] += x
+            self.obstacle_pos_w[dyn_ids, 1] += y
+            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+
+            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+
+        self.actions[env_ids] = 0.0
+        self.prev_actions[env_ids] = 0.0
+        self.locomotion_command_w[env_ids] = 0.0
+        self.locomotion_last_action[env_ids] = 0.0
+        self.locomotion_joint_pos_target[env_ids] = self.robot.data.default_joint_pos[env_ids]
+
+        self.selected_direction_ids[env_ids] = 0
+        self.selected_yaw_ids[env_ids] = int(self.cfg.yaw_num_classes) // 2
+
+        self.selected_direction_onehot[env_ids] = 0.0
+        self.selected_direction_onehot[env_ids, 0] = 1.0
+
+        self.selected_yaw_onehot[env_ids] = 0.0
+        self.selected_yaw_onehot[env_ids, int(self.cfg.yaw_num_classes) // 2] = 1.0
+
+        self.radar_bev_obs[env_ids] = 0.0
+        self.waypoint_pos_b[env_ids] = 0.0
+        self.waypoint_features[env_ids] = 0.0
+
+        self.command_dir_w[env_ids] = 0.0
+        self.command_speed[env_ids] = 0.0
+        self.last_robot_pos_w[env_ids] = root_state[:, :3]
+        self.progress_buf[env_ids] = 0.0
+        self._reset_radar_bev_history(env_ids)
+
+        self.prev_goal_dist[env_ids] = torch.norm(
+            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+        )
+
+        self._sync_obstacle_to_sim(env_ids)
+
+
+------------------------------------------------------------------------------------------------------------------------
+_sample_scenarios
+------------------------------------------------------------------------------------------------------------------------
+<METHOD NOT FOUND>
+
+------------------------------------------------------------------------------------------------------------------------
+_setup_scenario
+------------------------------------------------------------------------------------------------------------------------
+<METHOD NOT FOUND>
+
+------------------------------------------------------------------------------------------------------------------------
+_reset_obstacle
+------------------------------------------------------------------------------------------------------------------------
+<METHOD NOT FOUND>
+
+------------------------------------------------------------------------------------------------------------------------
+_update_dynamic_obstacles
+------------------------------------------------------------------------------------------------------------------------
+<METHOD NOT FOUND>
+
+------------------------------------------------------------------------------------------------------------------------
+_sync_obstacle_to_sim
+------------------------------------------------------------------------------------------------------------------------
+    def _sync_obstacle_to_sim(self, env_ids: torch.Tensor | None = None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        root_state = self.obstacle.data.default_root_state[env_ids].clone()
+        root_state[:, 0:3] = self.obstacle_pos_w[env_ids]
+        root_state[:, 3:7] = torch.tensor((1.0, 0.0, 0.0, 0.0), device=self.device)
+        root_state[:, 7:10] = self.obstacle_vel_w[env_ids]
+        root_state[:, 10:13] = 0.0
+
+        self.obstacle.write_root_pose_to_sim(root_state[:, 0:7], env_ids)
+        self.obstacle.write_root_velocity_to_sim(root_state[:, 7:13], env_ids)
+
+
+------------------------------------------------------------------------------------------------------------------------
+_build_radar_bev_observation
+------------------------------------------------------------------------------------------------------------------------
+    def _build_radar_bev_observation(self) -> torch.Tensor:
+        """Build radar-like BEV occupancy.
+
+        Priority:
+            1. MultiMeshRayCaster height grid
+            2. fallback obstacle-position scaffold, if enabled
+        """
+        if bool(self.cfg.radar_bev_use_multimesh_raycaster):
+            try:
+                return self._build_radar_bev_multimesh_observation()
+            except Exception as exc:
+                if os.environ.get("HISAF_SENSOR_DEBUG", "0") == "1":
+                    print(f"[HiSAF][WARN] MultiMeshRayCaster BEV failed: {exc}")
+                if not bool(self.cfg.radar_bev_fallback_to_scaffold):
+                    raise
+
+        return self._build_radar_bev_scaffold_observation()
+
+
+
+------------------------------------------------------------------------------------------------------------------------
+_build_radar_bev_multimesh_observation
+------------------------------------------------------------------------------------------------------------------------
+    def _build_radar_bev_multimesh_observation(self) -> torch.Tensor:
+        """Build BEV occupancy from MultiMeshRayCaster ray_hits_w.
+
+        The scanner is attached to the robot base with yaw-only orientation.
+        Its grid pattern is configured to match radar_bev_grid_size x
+        radar_bev_grid_size. For each downward ray:
+
+            height_above_ground = hit_z - ground_z
+
+        Then:
+            occupied = height_above_ground > radar_bev_height_threshold
+
+        Invalid / no-hit rays are treated as free.
+        """
+        if not hasattr(self, "height_scanner"):
+            raise RuntimeError("height_scanner was not created")
+
+        ray_hits_w = self.height_scanner.data.ray_hits_w
+
+        if ray_hits_w is None:
+            raise RuntimeError("height_scanner.data.ray_hits_w is None")
+
+        # Expected shape: [num_envs, num_rays, 3]
+        if ray_hits_w.ndim != 3 or ray_hits_w.shape[0] != self.num_envs or ray_hits_w.shape[-1] != 3:
+            raise RuntimeError(f"unexpected ray_hits_w shape: {tuple(ray_hits_w.shape)}")
+
+        grid_size = int(self.cfg.radar_bev_grid_size)
+        expected_rays = grid_size * grid_size
+        if ray_hits_w.shape[1] != expected_rays:
+            raise RuntimeError(
+                f"ray count mismatch: got {ray_hits_w.shape[1]}, expected {expected_rays}. "
+                "Make GridPatternCfg resolution/size match radar_bev_grid_size."
+            )
+
+        hit_z = ray_hits_w[:, :, 2]
+        finite = torch.isfinite(hit_z)
+
+        # ray_hits_w is in world coordinates.
+        # For flat ground, occupancy height is height above each env ground plane,
+        # not distance below the sensor. This avoids marking the ground as occupied.
+        ground_z = self.scene.env_origins[:, 2:3]
+        height_above_ground = hit_z - ground_z
+        height_above_ground = torch.where(finite, height_above_ground, torch.zeros_like(height_above_ground))
+
+        occupied = height_above_ground > float(self.cfg.radar_bev_height_threshold)
+
+        self.radar_bev_obs[:] = occupied.float()
+        return self.radar_bev_obs
+
+
+
+------------------------------------------------------------------------------------------------------------------------
+_get_observations
+------------------------------------------------------------------------------------------------------------------------
+    def _get_observations(self) -> dict:
+        current_bev = self._build_radar_bev_observation()
+        self._update_radar_bev_history(current_bev)
+
+        obs = torch.cat(
+            [
+                self._get_radar_bev_history_flat(),
+                self._build_waypoint_observation(),
+            ],
+            dim=-1,
+        )
+        return {"policy": obs}
+
+
+    def _get_rewards(self) -> torch.Tensor:
+        root_pos = self.robot.data.root_pos_w
+
+        self._compute_goal_command()
+
+        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+        goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+
+        movement = root_pos[:, :2] - self.last_robot_pos_w[:, :2]
+        progress = torch.sum(movement * self.command_dir_w, dim=-1)
+
+        # Dense distance shaping: positive when distance to goal decreases.
+        # This is the main anti-idling reward.
+        goal_dist_delta = self.prev_goal_dist - goal_dist
+
+        self.last_robot_pos_w[:] = root_pos
+        self.prev_goal_dist[:] = goal_dist
+        self.progress_buf += progress
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+        too_close = (~is_baseline) & (dist_to_obstacle < (self.cfg.obstacle_radius + self.cfg.safety_margin + 0.5))
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+
+        action_rate = torch.sum(torch.square(self.actions - self.prev_actions), dim=-1)
+        lateral_penalty = torch.square(local_y)
+
+        safe_dist = self.cfg.obstacle_radius + self.cfg.safety_margin + 0.8
+        proximity_penalty = torch.clamp(safe_dist - dist_to_obstacle, min=0.0) / safe_dist
+        proximity_penalty = proximity_penalty * (~is_baseline).float()
+
+        # Penalize safe but useless waiting. This specifically targets the
+        # observed failure mode where the robot stays still in front of a static
+        # obstacle instead of committing to a detour and reaching the goal.
+        speed_xy = torch.norm(self.robot.data.root_lin_vel_w[:, :2], dim=-1)
+        idle_penalty = (speed_xy < float(self.cfg.reward_idle_speed_threshold)).float()
+        idle_penalty = idle_penalty * (~reached_goal).float()
+
+        no_progress_penalty = (progress < float(self.cfg.reward_no_progress_threshold)).float()
+        no_progress_penalty = no_progress_penalty * (~reached_goal).float()
+
+        to_goal_b = self._world_xy_to_base_xy(to_goal_w)
+        heading_error = torch.atan2(to_goal_b[:, 1], to_goal_b[:, 0])
+        heading_alignment = torch.cos(heading_error)
+        heading_error_penalty = torch.abs(heading_error) / torch.pi
+
+        stop_id = int(self.cfg.direction_num_classes) - 1
+        stop_selected = self.selected_direction_ids == stop_id
+        is_dynamic_scenario = self.scenario_ids == 3
+        dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
+        near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
+        goal_stop_bonus = stop_selected.float() * near_goal_for_stop.float()
+
+        reward = (
+            float(self.cfg.reward_progress_weight) * progress
+            + float(self.cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+            - float(self.cfg.reward_goal_distance_weight) * (goal_dist / float(self.cfg.goal_x))
+            + float(self.cfg.reward_heading_alignment_weight) * heading_alignment
+            - float(self.cfg.reward_heading_error_weight) * heading_error_penalty
+            - float(self.cfg.reward_time_penalty)
+            - float(self.cfg.reward_stop_penalty) * stop_selected.float()
+            - float(self.cfg.reward_dynamic_stop_weight) * dynamic_stop_penalty
+            - float(self.cfg.reward_idle_weight) * idle_penalty
+            - float(self.cfg.reward_no_progress_weight) * no_progress_penalty
+            - float(self.cfg.reward_action_rate_weight) * action_rate
+            - float(self.cfg.reward_lateral_weight) * lateral_penalty
+            - float(self.cfg.reward_proximity_weight) * proximity_penalty
+            - float(self.cfg.reward_too_close_weight) * too_close.float()
+            - float(self.cfg.reward_collision_weight) * collision.float()
+            - float(self.cfg.reward_out_of_road_weight) * out_of_road.float()
+            - float(self.cfg.reward_fall_weight) * fall_down.float()
+            + float(self.cfg.reward_reached_goal_weight) * reached_goal.float()
+            + float(self.cfg.reward_goal_stop_weight) * goal_stop_bonus
+        )
+
+        return reward
+
+
+    def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
+        root_pos = self.robot.data.root_pos_w
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+        in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
+
+        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+        time_out = self.episode_length_buf >= self.max_episode_length - 1
+
+        self._last_collision = collision
+        self._last_out_of_road = out_of_road
+        self._last_reached_goal = reached_goal
+        self._last_fall_down = fall_down
+        self._last_time_out = time_out
+
+        return terminated, time_out
+
+    def _reset_idx(self, env_ids: torch.Tensor | None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        super()._reset_idx(env_ids)
+
+        num_reset = len(env_ids)
+
+        root_state = self.robot.data.default_root_state[env_ids].clone()
+        joint_pos = self.robot.data.default_joint_pos[env_ids].clone()
+        joint_vel = self.robot.data.default_joint_vel[env_ids].clone()
+
+        root_state[:, 0] = 0.0
+        root_state[:, 1] = 0.0
+
+        if bool(self.cfg.locomotion_reset_randomize):
+            root_state[:, 0] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+            root_state[:, 1] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+
+            yaw = torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_yaw_range), float(self.cfg.reset_base_yaw_range)
+            )
+            root_state[:, 3:7] = self._yaw_to_quat_wxyz(yaw)
+
+            root_state[:, 7:10] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_lin_vel_range), float(self.cfg.reset_base_lin_vel_range)
+            )
+            root_state[:, 10:13] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_ang_vel_range), float(self.cfg.reset_base_ang_vel_range)
+            )
+
+            joint_noise = torch.empty(joint_pos.shape, device=self.device).uniform_(
+                -float(self.cfg.reset_joint_pos_noise), float(self.cfg.reset_joint_pos_noise)
+            )
+            joint_pos = joint_pos + joint_noise
+            joint_vel[:] = 0.0
+
+        root_state[:, :3] += self.scene.env_origins[env_ids]
+
+        self.robot.write_root_pose_to_sim(root_state[:, :7], env_ids)
+        self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
+        self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
+
+        if self.cfg.force_scenario >= 0:
+            scenario_ids = torch.full(
+                (num_reset,),
+                int(self.cfg.force_scenario),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+            scenario_ids = enabled[sample_idx]
+
+        self.scenario_ids[env_ids] = scenario_ids
+
+        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += 100.0
+        self.obstacle_pos_w[env_ids, 1] += 100.0
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+
+        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+        if len(center_ids) > 0:
+            n = len(center_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            y = -0.15 + torch.rand(n, device=self.device) * 0.3
+            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+            self.obstacle_pos_w[center_ids, 0] += x
+            self.obstacle_pos_w[center_ids, 1] += y
+            self.obstacle_pos_w[center_ids, 2] += 0.35
+
+        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+        if len(offset_ids) > 0:
+            n = len(offset_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = side * (0.25 + torch.rand(n, device=self.device) * 0.35)
+            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+            self.obstacle_pos_w[offset_ids, 0] += x
+            self.obstacle_pos_w[offset_ids, 1] += y
+            self.obstacle_pos_w[offset_ids, 2] += 0.35
+
+        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+        if len(dyn_ids) > 0:
+            n = len(dyn_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = -side * 1.1
+            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+            )
+
+            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+            self.obstacle_pos_w[dyn_ids, 0] += x
+            self.obstacle_pos_w[dyn_ids, 1] += y
+            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+
+            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+
+        self.actions[env_ids] = 0.0
+        self.prev_actions[env_ids] = 0.0
+        self.locomotion_command_w[env_ids] = 0.0
+        self.locomotion_last_action[env_ids] = 0.0
+        self.locomotion_joint_pos_target[env_ids] = self.robot.data.default_joint_pos[env_ids]
+
+        self.selected_direction_ids[env_ids] = 0
+        self.selected_yaw_ids[env_ids] = int(self.cfg.yaw_num_classes) // 2
+
+        self.selected_direction_onehot[env_ids] = 0.0
+        self.selected_direction_onehot[env_ids, 0] = 1.0
+
+        self.selected_yaw_onehot[env_ids] = 0.0
+        self.selected_yaw_onehot[env_ids, int(self.cfg.yaw_num_classes) // 2] = 1.0
+
+        self.radar_bev_obs[env_ids] = 0.0
+        self.waypoint_pos_b[env_ids] = 0.0
+        self.waypoint_features[env_ids] = 0.0
+
+        self.command_dir_w[env_ids] = 0.0
+        self.command_speed[env_ids] = 0.0
+        self.last_robot_pos_w[env_ids] = root_state[:, :3]
+        self.progress_buf[env_ids] = 0.0
+        self._reset_radar_bev_history(env_ids)
+
+        self.prev_goal_dist[env_ids] = torch.norm(
+            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+        )
+
+        self._sync_obstacle_to_sim(env_ids)
+
+
+3. Reward / action / done methods
+========================================================================================================================
+
+------------------------------------------------------------------------------------------------------------------------
+_select_command_from_action
+------------------------------------------------------------------------------------------------------------------------
+    def _select_command_from_action(self):
+        n_dir = int(self.cfg.direction_num_classes)
+        n_yaw = int(self.cfg.yaw_num_classes)
+
+        direction_logits = self.actions[:, :n_dir]
+        yaw_logits = self.actions[:, n_dir : n_dir + n_yaw]
+
+        # Tie-break is important:
+        #   direction all-zero -> forward, not arbitrary later class
+        #   yaw all-zero       -> neutral yaw, not max negative yaw
+        eps = float(self.cfg.action_tie_break_epsilon)
+
+        direction_bias = torch.zeros((n_dir,), device=self.device)
+        direction_bias[0] = eps  # forward
+
+        yaw_bias = torch.zeros((n_yaw,), device=self.device)
+        yaw_bias[n_yaw // 2] = eps  # neutral yaw
+
+        direction_ids = torch.argmax(direction_logits + direction_bias.unsqueeze(0), dim=-1)
+        yaw_ids = torch.argmax(yaw_logits + yaw_bias.unsqueeze(0), dim=-1)
+
+        self.selected_direction_ids[:] = direction_ids
+        self.selected_yaw_ids[:] = yaw_ids
+
+        self.selected_direction_onehot.zero_()
+        self.selected_direction_onehot.scatter_(1, direction_ids.unsqueeze(-1), 1.0)
+
+        self.selected_yaw_onehot.zero_()
+        self.selected_yaw_onehot.scatter_(1, yaw_ids.unsqueeze(-1), 1.0)
+
+        return direction_ids, yaw_ids
+
+
+
+------------------------------------------------------------------------------------------------------------------------
+_compute_locomotion_command
+------------------------------------------------------------------------------------------------------------------------
+    def _compute_locomotion_command(self):
+        self._compute_goal_command()
+
+        direction_ids, yaw_ids = self._select_command_from_action()
+        direction_table = self._get_direction_table()
+        yaw_table = self._get_yaw_table()
+
+        selected_dir_b = direction_table[direction_ids]
+        selected_wz = yaw_table[yaw_ids]
+
+        speed = torch.full((self.num_envs,), float(self.cfg.base_command_vx), device=self.device)
+        target_cmd = torch.zeros_like(self.locomotion_command_w)
+        target_cmd[:, 0] = speed * selected_dir_b[:, 0]
+        target_cmd[:, 1] = speed * selected_dir_b[:, 1]
+        target_cmd[:, 2] = selected_wz
+
+        alpha = float(self.cfg.command_smoothing_alpha)
+        alpha = min(max(alpha, 0.0), 0.99)
+        self.locomotion_command_w[:] = alpha * self.locomotion_command_w + (1.0 - alpha) * target_cmd
+
+
+------------------------------------------------------------------------------------------------------------------------
+_pre_physics_step
+------------------------------------------------------------------------------------------------------------------------
+    def _pre_physics_step(self, actions: torch.Tensor):
+        self.prev_actions[:] = self.actions
+        self.actions[:] = torch.clamp(actions, -10.0, 10.0)
+
+        dt = self.cfg.sim.dt * self.cfg.decimation
+
+        is_dynamic = self.scenario_ids == SCENARIO_DYNAMIC_CROSSING
+        self.obstacle_pos_w[is_dynamic] += self.obstacle_vel_w[is_dynamic] * dt
+
+        local_y = self.obstacle_pos_w[:, 1] - self.scene.env_origins[:, 1]
+        crossed = is_dynamic & (torch.abs(local_y) > 1.25)
+        self.obstacle_vel_w[crossed, 1] *= -1.0
+
+        self._compute_locomotion_command()
+        self._compute_locomotion_policy_target()
+        self._sync_obstacle_to_sim()
+
+
+------------------------------------------------------------------------------------------------------------------------
+_apply_action
+------------------------------------------------------------------------------------------------------------------------
+    def _apply_action(self):
+        self.robot.set_joint_position_target(self.locomotion_joint_pos_target)
+        self.robot.write_data_to_sim()
+        self._debug_print_step()
+
+
+------------------------------------------------------------------------------------------------------------------------
+_get_rewards
+------------------------------------------------------------------------------------------------------------------------
+    def _get_rewards(self) -> torch.Tensor:
+        root_pos = self.robot.data.root_pos_w
+
+        self._compute_goal_command()
+
+        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+        goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+
+        movement = root_pos[:, :2] - self.last_robot_pos_w[:, :2]
+        progress = torch.sum(movement * self.command_dir_w, dim=-1)
+
+        # Dense distance shaping: positive when distance to goal decreases.
+        # This is the main anti-idling reward.
+        goal_dist_delta = self.prev_goal_dist - goal_dist
+
+        self.last_robot_pos_w[:] = root_pos
+        self.prev_goal_dist[:] = goal_dist
+        self.progress_buf += progress
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+        too_close = (~is_baseline) & (dist_to_obstacle < (self.cfg.obstacle_radius + self.cfg.safety_margin + 0.5))
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+
+        action_rate = torch.sum(torch.square(self.actions - self.prev_actions), dim=-1)
+        lateral_penalty = torch.square(local_y)
+
+        safe_dist = self.cfg.obstacle_radius + self.cfg.safety_margin + 0.8
+        proximity_penalty = torch.clamp(safe_dist - dist_to_obstacle, min=0.0) / safe_dist
+        proximity_penalty = proximity_penalty * (~is_baseline).float()
+
+        # Penalize safe but useless waiting. This specifically targets the
+        # observed failure mode where the robot stays still in front of a static
+        # obstacle instead of committing to a detour and reaching the goal.
+        speed_xy = torch.norm(self.robot.data.root_lin_vel_w[:, :2], dim=-1)
+        idle_penalty = (speed_xy < float(self.cfg.reward_idle_speed_threshold)).float()
+        idle_penalty = idle_penalty * (~reached_goal).float()
+
+        no_progress_penalty = (progress < float(self.cfg.reward_no_progress_threshold)).float()
+        no_progress_penalty = no_progress_penalty * (~reached_goal).float()
+
+        to_goal_b = self._world_xy_to_base_xy(to_goal_w)
+        heading_error = torch.atan2(to_goal_b[:, 1], to_goal_b[:, 0])
+        heading_alignment = torch.cos(heading_error)
+        heading_error_penalty = torch.abs(heading_error) / torch.pi
+
+        stop_id = int(self.cfg.direction_num_classes) - 1
+        stop_selected = self.selected_direction_ids == stop_id
+        is_dynamic_scenario = self.scenario_ids == 3
+        dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
+        near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
+        goal_stop_bonus = stop_selected.float() * near_goal_for_stop.float()
+
+        reward = (
+            float(self.cfg.reward_progress_weight) * progress
+            + float(self.cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+            - float(self.cfg.reward_goal_distance_weight) * (goal_dist / float(self.cfg.goal_x))
+            + float(self.cfg.reward_heading_alignment_weight) * heading_alignment
+            - float(self.cfg.reward_heading_error_weight) * heading_error_penalty
+            - float(self.cfg.reward_time_penalty)
+            - float(self.cfg.reward_stop_penalty) * stop_selected.float()
+            - float(self.cfg.reward_dynamic_stop_weight) * dynamic_stop_penalty
+            - float(self.cfg.reward_idle_weight) * idle_penalty
+            - float(self.cfg.reward_no_progress_weight) * no_progress_penalty
+            - float(self.cfg.reward_action_rate_weight) * action_rate
+            - float(self.cfg.reward_lateral_weight) * lateral_penalty
+            - float(self.cfg.reward_proximity_weight) * proximity_penalty
+            - float(self.cfg.reward_too_close_weight) * too_close.float()
+            - float(self.cfg.reward_collision_weight) * collision.float()
+            - float(self.cfg.reward_out_of_road_weight) * out_of_road.float()
+            - float(self.cfg.reward_fall_weight) * fall_down.float()
+            + float(self.cfg.reward_reached_goal_weight) * reached_goal.float()
+            + float(self.cfg.reward_goal_stop_weight) * goal_stop_bonus
+        )
+
+        return reward
+
+
+    def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
+        root_pos = self.robot.data.root_pos_w
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+        in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
+
+        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+        time_out = self.episode_length_buf >= self.max_episode_length - 1
+
+        self._last_collision = collision
+        self._last_out_of_road = out_of_road
+        self._last_reached_goal = reached_goal
+        self._last_fall_down = fall_down
+        self._last_time_out = time_out
+
+        return terminated, time_out
+
+    def _reset_idx(self, env_ids: torch.Tensor | None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        super()._reset_idx(env_ids)
+
+        num_reset = len(env_ids)
+
+        root_state = self.robot.data.default_root_state[env_ids].clone()
+        joint_pos = self.robot.data.default_joint_pos[env_ids].clone()
+        joint_vel = self.robot.data.default_joint_vel[env_ids].clone()
+
+        root_state[:, 0] = 0.0
+        root_state[:, 1] = 0.0
+
+        if bool(self.cfg.locomotion_reset_randomize):
+            root_state[:, 0] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+            root_state[:, 1] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+
+            yaw = torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_yaw_range), float(self.cfg.reset_base_yaw_range)
+            )
+            root_state[:, 3:7] = self._yaw_to_quat_wxyz(yaw)
+
+            root_state[:, 7:10] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_lin_vel_range), float(self.cfg.reset_base_lin_vel_range)
+            )
+            root_state[:, 10:13] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_ang_vel_range), float(self.cfg.reset_base_ang_vel_range)
+            )
+
+            joint_noise = torch.empty(joint_pos.shape, device=self.device).uniform_(
+                -float(self.cfg.reset_joint_pos_noise), float(self.cfg.reset_joint_pos_noise)
+            )
+            joint_pos = joint_pos + joint_noise
+            joint_vel[:] = 0.0
+
+        root_state[:, :3] += self.scene.env_origins[env_ids]
+
+        self.robot.write_root_pose_to_sim(root_state[:, :7], env_ids)
+        self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
+        self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
+
+        if self.cfg.force_scenario >= 0:
+            scenario_ids = torch.full(
+                (num_reset,),
+                int(self.cfg.force_scenario),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+            scenario_ids = enabled[sample_idx]
+
+        self.scenario_ids[env_ids] = scenario_ids
+
+        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += 100.0
+        self.obstacle_pos_w[env_ids, 1] += 100.0
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+
+        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+        if len(center_ids) > 0:
+            n = len(center_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            y = -0.15 + torch.rand(n, device=self.device) * 0.3
+            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+            self.obstacle_pos_w[center_ids, 0] += x
+            self.obstacle_pos_w[center_ids, 1] += y
+            self.obstacle_pos_w[center_ids, 2] += 0.35
+
+        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+        if len(offset_ids) > 0:
+            n = len(offset_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = side * (0.25 + torch.rand(n, device=self.device) * 0.35)
+            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+            self.obstacle_pos_w[offset_ids, 0] += x
+            self.obstacle_pos_w[offset_ids, 1] += y
+            self.obstacle_pos_w[offset_ids, 2] += 0.35
+
+        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+        if len(dyn_ids) > 0:
+            n = len(dyn_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = -side * 1.1
+            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+            )
+
+            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+            self.obstacle_pos_w[dyn_ids, 0] += x
+            self.obstacle_pos_w[dyn_ids, 1] += y
+            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+
+            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+
+        self.actions[env_ids] = 0.0
+        self.prev_actions[env_ids] = 0.0
+        self.locomotion_command_w[env_ids] = 0.0
+        self.locomotion_last_action[env_ids] = 0.0
+        self.locomotion_joint_pos_target[env_ids] = self.robot.data.default_joint_pos[env_ids]
+
+        self.selected_direction_ids[env_ids] = 0
+        self.selected_yaw_ids[env_ids] = int(self.cfg.yaw_num_classes) // 2
+
+        self.selected_direction_onehot[env_ids] = 0.0
+        self.selected_direction_onehot[env_ids, 0] = 1.0
+
+        self.selected_yaw_onehot[env_ids] = 0.0
+        self.selected_yaw_onehot[env_ids, int(self.cfg.yaw_num_classes) // 2] = 1.0
+
+        self.radar_bev_obs[env_ids] = 0.0
+        self.waypoint_pos_b[env_ids] = 0.0
+        self.waypoint_features[env_ids] = 0.0
+
+        self.command_dir_w[env_ids] = 0.0
+        self.command_speed[env_ids] = 0.0
+        self.last_robot_pos_w[env_ids] = root_state[:, :3]
+        self.progress_buf[env_ids] = 0.0
+        self._reset_radar_bev_history(env_ids)
+
+        self.prev_goal_dist[env_ids] = torch.norm(
+            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+        )
+
+        self._sync_obstacle_to_sim(env_ids)
+
+
+------------------------------------------------------------------------------------------------------------------------
+_get_dones
+------------------------------------------------------------------------------------------------------------------------
+    def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
+        root_pos = self.robot.data.root_pos_w
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+        in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
+
+        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+        time_out = self.episode_length_buf >= self.max_episode_length - 1
+
+        self._last_collision = collision
+        self._last_out_of_road = out_of_road
+        self._last_reached_goal = reached_goal
+        self._last_fall_down = fall_down
+        self._last_time_out = time_out
+
+        return terminated, time_out
+
+    def _reset_idx(self, env_ids: torch.Tensor | None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        super()._reset_idx(env_ids)
+
+        num_reset = len(env_ids)
+
+        root_state = self.robot.data.default_root_state[env_ids].clone()
+        joint_pos = self.robot.data.default_joint_pos[env_ids].clone()
+        joint_vel = self.robot.data.default_joint_vel[env_ids].clone()
+
+        root_state[:, 0] = 0.0
+        root_state[:, 1] = 0.0
+
+        if bool(self.cfg.locomotion_reset_randomize):
+            root_state[:, 0] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+            root_state[:, 1] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+
+            yaw = torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_yaw_range), float(self.cfg.reset_base_yaw_range)
+            )
+            root_state[:, 3:7] = self._yaw_to_quat_wxyz(yaw)
+
+            root_state[:, 7:10] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_lin_vel_range), float(self.cfg.reset_base_lin_vel_range)
+            )
+            root_state[:, 10:13] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_ang_vel_range), float(self.cfg.reset_base_ang_vel_range)
+            )
+
+            joint_noise = torch.empty(joint_pos.shape, device=self.device).uniform_(
+                -float(self.cfg.reset_joint_pos_noise), float(self.cfg.reset_joint_pos_noise)
+            )
+            joint_pos = joint_pos + joint_noise
+            joint_vel[:] = 0.0
+
+        root_state[:, :3] += self.scene.env_origins[env_ids]
+
+        self.robot.write_root_pose_to_sim(root_state[:, :7], env_ids)
+        self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
+        self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
+
+        if self.cfg.force_scenario >= 0:
+            scenario_ids = torch.full(
+                (num_reset,),
+                int(self.cfg.force_scenario),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+            scenario_ids = enabled[sample_idx]
+
+        self.scenario_ids[env_ids] = scenario_ids
+
+        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += 100.0
+        self.obstacle_pos_w[env_ids, 1] += 100.0
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+
+        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+        if len(center_ids) > 0:
+            n = len(center_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            y = -0.15 + torch.rand(n, device=self.device) * 0.3
+            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+            self.obstacle_pos_w[center_ids, 0] += x
+            self.obstacle_pos_w[center_ids, 1] += y
+            self.obstacle_pos_w[center_ids, 2] += 0.35
+
+        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+        if len(offset_ids) > 0:
+            n = len(offset_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = side * (0.25 + torch.rand(n, device=self.device) * 0.35)
+            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+            self.obstacle_pos_w[offset_ids, 0] += x
+            self.obstacle_pos_w[offset_ids, 1] += y
+            self.obstacle_pos_w[offset_ids, 2] += 0.35
+
+        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+        if len(dyn_ids) > 0:
+            n = len(dyn_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = -side * 1.1
+            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+            )
+
+            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+            self.obstacle_pos_w[dyn_ids, 0] += x
+            self.obstacle_pos_w[dyn_ids, 1] += y
+            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+
+            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+
+        self.actions[env_ids] = 0.0
+        self.prev_actions[env_ids] = 0.0
+        self.locomotion_command_w[env_ids] = 0.0
+        self.locomotion_last_action[env_ids] = 0.0
+        self.locomotion_joint_pos_target[env_ids] = self.robot.data.default_joint_pos[env_ids]
+
+        self.selected_direction_ids[env_ids] = 0
+        self.selected_yaw_ids[env_ids] = int(self.cfg.yaw_num_classes) // 2
+
+        self.selected_direction_onehot[env_ids] = 0.0
+        self.selected_direction_onehot[env_ids, 0] = 1.0
+
+        self.selected_yaw_onehot[env_ids] = 0.0
+        self.selected_yaw_onehot[env_ids, int(self.cfg.yaw_num_classes) // 2] = 1.0
+
+        self.radar_bev_obs[env_ids] = 0.0
+        self.waypoint_pos_b[env_ids] = 0.0
+        self.waypoint_features[env_ids] = 0.0
+
+        self.command_dir_w[env_ids] = 0.0
+        self.command_speed[env_ids] = 0.0
+        self.last_robot_pos_w[env_ids] = root_state[:, :3]
+        self.progress_buf[env_ids] = 0.0
+        self._reset_radar_bev_history(env_ids)
+
+        self.prev_goal_dist[env_ids] = torch.norm(
+            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+        )
+
+        self._sync_obstacle_to_sim(env_ids)
+
+
+4. Temporal BEV methods
+========================================================================================================================
+
+------------------------------------------------------------------------------------------------------------------------
+_reset_radar_bev_history
+------------------------------------------------------------------------------------------------------------------------
+    def _reset_radar_bev_history(self, env_ids: torch.Tensor):
+        """Mark selected envs so their temporal BEV buffer is filled on next observation."""
+        self.radar_bev_history_reset_pending[env_ids] = True
+
+
+------------------------------------------------------------------------------------------------------------------------
+_update_radar_bev_history
+------------------------------------------------------------------------------------------------------------------------
+    def _update_radar_bev_history(self, current_bev: torch.Tensor):
+        """Write current BEV into the temporal ring buffer.
+
+        The register stores every env step. Historical frames are read by time
+        offsets, e.g. [0, 10, 20, 30] steps for 0.2s interval at 0.02s env dt.
+        """
+        if current_bev.shape[0] != self.num_envs:
+            raise RuntimeError(
+                f"current_bev batch mismatch: got {current_bev.shape[0]}, expected {self.num_envs}"
+            )
+
+        pending = self.radar_bev_history_reset_pending
+        if torch.any(pending):
+            # Fill the entire per-env ring with the first valid current frame.
+            # This avoids fake motion from all-zero history immediately after reset.
+            self.radar_bev_frame_buffer[pending, :, :] = current_bev[pending].unsqueeze(1)
+            self.radar_bev_history_reset_pending[pending] = False
+
+        self.radar_bev_frame_buffer[:, self.radar_bev_write_index, :] = current_bev
+        self.radar_bev_write_index = (self.radar_bev_write_index + 1) % self.radar_bev_history_buffer_size
+
+
+------------------------------------------------------------------------------------------------------------------------
+_get_radar_bev_history_flat
+------------------------------------------------------------------------------------------------------------------------
+    def _get_radar_bev_history_flat(self) -> torch.Tensor:
+        """Return newest-first BEV history flattened as [num_envs, history_len * bev_dim]."""
+        history_len = int(self.radar_bev_history_len)
+        interval_steps = int(self.radar_bev_history_interval_steps)
+        buffer_size = int(self.radar_bev_history_buffer_size)
+
+        offsets = torch.arange(history_len, device=self.device, dtype=torch.long) * interval_steps
+        read_indices = (int(self.radar_bev_write_index) - 1 - offsets) % buffer_size
+
+        # [num_envs, history_len, bev_dim]
+        history = self.radar_bev_frame_buffer[:, read_indices, :]
+        return history.reshape(self.num_envs, history_len * history.shape[-1])
+
+
+    def _get_observations(self) -> dict:
+        current_bev = self._build_radar_bev_observation()
+        self._update_radar_bev_history(current_bev)
+
+        obs = torch.cat(
+            [
+                self._get_radar_bev_history_flat(),
+                self._build_waypoint_observation(),
+            ],
+            dim=-1,
+        )
+        return {"policy": obs}
+
+
+    def _get_rewards(self) -> torch.Tensor:
+        root_pos = self.robot.data.root_pos_w
+
+        self._compute_goal_command()
+
+        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+        goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+
+        movement = root_pos[:, :2] - self.last_robot_pos_w[:, :2]
+        progress = torch.sum(movement * self.command_dir_w, dim=-1)
+
+        # Dense distance shaping: positive when distance to goal decreases.
+        # This is the main anti-idling reward.
+        goal_dist_delta = self.prev_goal_dist - goal_dist
+
+        self.last_robot_pos_w[:] = root_pos
+        self.prev_goal_dist[:] = goal_dist
+        self.progress_buf += progress
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+        too_close = (~is_baseline) & (dist_to_obstacle < (self.cfg.obstacle_radius + self.cfg.safety_margin + 0.5))
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+
+        action_rate = torch.sum(torch.square(self.actions - self.prev_actions), dim=-1)
+        lateral_penalty = torch.square(local_y)
+
+        safe_dist = self.cfg.obstacle_radius + self.cfg.safety_margin + 0.8
+        proximity_penalty = torch.clamp(safe_dist - dist_to_obstacle, min=0.0) / safe_dist
+        proximity_penalty = proximity_penalty * (~is_baseline).float()
+
+        # Penalize safe but useless waiting. This specifically targets the
+        # observed failure mode where the robot stays still in front of a static
+        # obstacle instead of committing to a detour and reaching the goal.
+        speed_xy = torch.norm(self.robot.data.root_lin_vel_w[:, :2], dim=-1)
+        idle_penalty = (speed_xy < float(self.cfg.reward_idle_speed_threshold)).float()
+        idle_penalty = idle_penalty * (~reached_goal).float()
+
+        no_progress_penalty = (progress < float(self.cfg.reward_no_progress_threshold)).float()
+        no_progress_penalty = no_progress_penalty * (~reached_goal).float()
+
+        to_goal_b = self._world_xy_to_base_xy(to_goal_w)
+        heading_error = torch.atan2(to_goal_b[:, 1], to_goal_b[:, 0])
+        heading_alignment = torch.cos(heading_error)
+        heading_error_penalty = torch.abs(heading_error) / torch.pi
+
+        stop_id = int(self.cfg.direction_num_classes) - 1
+        stop_selected = self.selected_direction_ids == stop_id
+        is_dynamic_scenario = self.scenario_ids == 3
+        dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
+        near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
+        goal_stop_bonus = stop_selected.float() * near_goal_for_stop.float()
+
+        reward = (
+            float(self.cfg.reward_progress_weight) * progress
+            + float(self.cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+            - float(self.cfg.reward_goal_distance_weight) * (goal_dist / float(self.cfg.goal_x))
+            + float(self.cfg.reward_heading_alignment_weight) * heading_alignment
+            - float(self.cfg.reward_heading_error_weight) * heading_error_penalty
+            - float(self.cfg.reward_time_penalty)
+            - float(self.cfg.reward_stop_penalty) * stop_selected.float()
+            - float(self.cfg.reward_dynamic_stop_weight) * dynamic_stop_penalty
+            - float(self.cfg.reward_idle_weight) * idle_penalty
+            - float(self.cfg.reward_no_progress_weight) * no_progress_penalty
+            - float(self.cfg.reward_action_rate_weight) * action_rate
+            - float(self.cfg.reward_lateral_weight) * lateral_penalty
+            - float(self.cfg.reward_proximity_weight) * proximity_penalty
+            - float(self.cfg.reward_too_close_weight) * too_close.float()
+            - float(self.cfg.reward_collision_weight) * collision.float()
+            - float(self.cfg.reward_out_of_road_weight) * out_of_road.float()
+            - float(self.cfg.reward_fall_weight) * fall_down.float()
+            + float(self.cfg.reward_reached_goal_weight) * reached_goal.float()
+            + float(self.cfg.reward_goal_stop_weight) * goal_stop_bonus
+        )
+
+        return reward
+
+
+    def _get_dones(self) -> tuple[torch.Tensor, torch.Tensor]:
+        root_pos = self.robot.data.root_pos_w
+
+        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+
+        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+
+        local_y = root_pos[:, 1] - self.scene.env_origins[:, 1]
+        out_of_road = torch.abs(local_y) > self.cfg.road_width * 0.5
+
+        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+        fall_down = root_pos[:, 2] < self.cfg.fall_height_threshold
+        in_grace = self.episode_length_buf < int(self.cfg.termination_grace_steps)
+
+        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+        time_out = self.episode_length_buf >= self.max_episode_length - 1
+
+        self._last_collision = collision
+        self._last_out_of_road = out_of_road
+        self._last_reached_goal = reached_goal
+        self._last_fall_down = fall_down
+        self._last_time_out = time_out
+
+        return terminated, time_out
+
+    def _reset_idx(self, env_ids: torch.Tensor | None):
+        if env_ids is None:
+            env_ids = self.robot._ALL_INDICES
+
+        super()._reset_idx(env_ids)
+
+        num_reset = len(env_ids)
+
+        root_state = self.robot.data.default_root_state[env_ids].clone()
+        joint_pos = self.robot.data.default_joint_pos[env_ids].clone()
+        joint_vel = self.robot.data.default_joint_vel[env_ids].clone()
+
+        root_state[:, 0] = 0.0
+        root_state[:, 1] = 0.0
+
+        if bool(self.cfg.locomotion_reset_randomize):
+            root_state[:, 0] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+            root_state[:, 1] += torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_xy_range), float(self.cfg.reset_base_xy_range)
+            )
+
+            yaw = torch.empty(num_reset, device=self.device).uniform_(
+                -float(self.cfg.reset_base_yaw_range), float(self.cfg.reset_base_yaw_range)
+            )
+            root_state[:, 3:7] = self._yaw_to_quat_wxyz(yaw)
+
+            root_state[:, 7:10] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_lin_vel_range), float(self.cfg.reset_base_lin_vel_range)
+            )
+            root_state[:, 10:13] = torch.empty((num_reset, 3), device=self.device).uniform_(
+                -float(self.cfg.reset_base_ang_vel_range), float(self.cfg.reset_base_ang_vel_range)
+            )
+
+            joint_noise = torch.empty(joint_pos.shape, device=self.device).uniform_(
+                -float(self.cfg.reset_joint_pos_noise), float(self.cfg.reset_joint_pos_noise)
+            )
+            joint_pos = joint_pos + joint_noise
+            joint_vel[:] = 0.0
+
+        root_state[:, :3] += self.scene.env_origins[env_ids]
+
+        self.robot.write_root_pose_to_sim(root_state[:, :7], env_ids)
+        self.robot.write_root_velocity_to_sim(root_state[:, 7:], env_ids)
+        self.robot.write_joint_state_to_sim(joint_pos, joint_vel, None, env_ids)
+
+        if self.cfg.force_scenario >= 0:
+            scenario_ids = torch.full(
+                (num_reset,),
+                int(self.cfg.force_scenario),
+                dtype=torch.long,
+                device=self.device,
+            )
+        else:
+            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+            scenario_ids = enabled[sample_idx]
+
+        self.scenario_ids[env_ids] = scenario_ids
+
+        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+
+        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+        self.obstacle_pos_w[env_ids, 0] += 100.0
+        self.obstacle_pos_w[env_ids, 1] += 100.0
+        self.obstacle_pos_w[env_ids, 2] += 0.35
+        self.obstacle_vel_w[env_ids] = 0.0
+
+        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+        if len(center_ids) > 0:
+            n = len(center_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            y = -0.15 + torch.rand(n, device=self.device) * 0.3
+            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+            self.obstacle_pos_w[center_ids, 0] += x
+            self.obstacle_pos_w[center_ids, 1] += y
+            self.obstacle_pos_w[center_ids, 2] += 0.35
+
+        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+        if len(offset_ids) > 0:
+            n = len(offset_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = side * (0.25 + torch.rand(n, device=self.device) * 0.35)
+            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+            self.obstacle_pos_w[offset_ids, 0] += x
+            self.obstacle_pos_w[offset_ids, 1] += y
+            self.obstacle_pos_w[offset_ids, 2] += 0.35
+
+        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+        if len(dyn_ids) > 0:
+            n = len(dyn_ids)
+            x = 2.5 + torch.rand(n, device=self.device) * 1.0
+            side = torch.where(torch.rand(n, device=self.device) > 0.5, 1.0, -1.0)
+            y = -side * 1.1
+            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+            )
+
+            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+            self.obstacle_pos_w[dyn_ids, 0] += x
+            self.obstacle_pos_w[dyn_ids, 1] += y
+            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+
+            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+
+        self.actions[env_ids] = 0.0
+        self.prev_actions[env_ids] = 0.0
+        self.locomotion_command_w[env_ids] = 0.0
+        self.locomotion_last_action[env_ids] = 0.0
+        self.locomotion_joint_pos_target[env_ids] = self.robot.data.default_joint_pos[env_ids]
+
+        self.selected_direction_ids[env_ids] = 0
+        self.selected_yaw_ids[env_ids] = int(self.cfg.yaw_num_classes) // 2
+
+        self.selected_direction_onehot[env_ids] = 0.0
+        self.selected_direction_onehot[env_ids, 0] = 1.0
+
+        self.selected_yaw_onehot[env_ids] = 0.0
+        self.selected_yaw_onehot[env_ids, int(self.cfg.yaw_num_classes) // 2] = 1.0
+
+        self.radar_bev_obs[env_ids] = 0.0
+        self.waypoint_pos_b[env_ids] = 0.0
+        self.waypoint_features[env_ids] = 0.0
+
+        self.command_dir_w[env_ids] = 0.0
+        self.command_speed[env_ids] = 0.0
+        self.last_robot_pos_w[env_ids] = root_state[:, :3]
+        self.progress_buf[env_ids] = 0.0
+        self._reset_radar_bev_history(env_ids)
+
+        self.prev_goal_dist[env_ids] = torch.norm(
+            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+        )
+
+        self._sync_obstacle_to_sim(env_ids)
+
+
+------------------------------------------------------------------------------------------------------------------------
+_build_waypoint_observation
+------------------------------------------------------------------------------------------------------------------------
+    def _build_waypoint_observation(self) -> torch.Tensor:
+        """Build robot-base polar goal observation.
+
+        Output:
+            [distance_to_goal_norm, heading_error_norm]
+
+        distance_to_goal_norm:
+            clamp(distance / goal_x, 0, 1)
+
+        heading_error_norm:
+            atan2(goal_y_b, goal_x_b) / pi, in [-1, 1]
+        """
+        root_pos = self.robot.data.root_pos_w
+        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+        waypoint_b = self._world_xy_to_base_xy(to_goal_w)
+        self.waypoint_pos_b[:] = waypoint_b
+
+        d_scale = max(float(self.cfg.goal_x), 1.0)
+        dist = torch.norm(waypoint_b, dim=-1, keepdim=True)
+        heading = torch.atan2(waypoint_b[:, 1:2], waypoint_b[:, 0:1]) / torch.pi
+
+        self.waypoint_features[:, 0:1] = torch.clamp(dist / d_scale, 0.0, 1.0)
+        self.waypoint_features[:, 1:2] = torch.clamp(heading, -1.0, 1.0)
+        return self.waypoint_features
+
+
+    def _build_radar_bev_scaffold_observation(self) -> torch.Tensor:
+        """Fallback BEV occupancy from simulator obstacle position.
+
+        This is used only if the MultiMeshRayCaster is unavailable or has invalid
+        hit data. It keeps the training loop alive during sensor debugging.
+        """
+        grid_size = int(self.cfg.radar_bev_grid_size)
+        x_min = float(self.cfg.radar_bev_x_min)
+        x_max = float(self.cfg.radar_bev_x_max)
+        y_min = float(self.cfg.radar_bev_y_min)
+        y_max = float(self.cfg.radar_bev_y_max)
+
+        xs = torch.linspace(x_min, x_max, grid_size, device=self.device)
+        ys = torch.linspace(y_min, y_max, grid_size, device=self.device)
+        yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+        cell_centers = torch.stack([xx.reshape(-1), yy.reshape(-1)], dim=-1)
+
+        root_pos = self.robot.data.root_pos_w
+        rel_obstacle_w = self.obstacle_pos_w[:, :2] - root_pos[:, :2]
+        rel_obstacle_b = self._world_xy_to_base_xy(rel_obstacle_w)
+
+        delta = cell_centers.unsqueeze(0) - rel_obstacle_b.unsqueeze(1)
+        dist = torch.norm(delta, dim=-1)
+
+        occupied_by_radius = dist <= float(self.cfg.obstacle_radius)
+        avg_height = occupied_by_radius.float() * float(self.cfg.radar_bev_obstacle_height)
+        occupied = avg_height > float(self.cfg.radar_bev_height_threshold)
+
+        in_range_x = (rel_obstacle_b[:, 0] >= x_min) & (rel_obstacle_b[:, 0] <= x_max)
+        in_range_y = (rel_obstacle_b[:, 1] >= y_min) & (rel_obstacle_b[:, 1] <= y_max)
+        obstacle_in_range = (in_range_x & in_range_y).unsqueeze(-1)
+
+        self.radar_bev_obs[:] = (occupied & obstacle_in_range).float()
+        return self.radar_bev_obs
+
+    def _build_radar_bev_multimesh_observation(self) -> torch.Tensor:
+        """Build BEV occupancy from MultiMeshRayCaster ray_hits_w.
+
+        The scanner is attached to the robot base with yaw-only orientation.
+        Its grid pattern is configured to match radar_bev_grid_size x
+        radar_bev_grid_size. For each downward ray:
+
+            height_above_ground = hit_z - ground_z
+
+        Then:
+            occupied = height_above_ground > radar_bev_height_threshold
+
+        Invalid / no-hit rays are treated as free.
+        """
+        if not hasattr(self, "height_scanner"):
+            raise RuntimeError("height_scanner was not created")
+
+        ray_hits_w = self.height_scanner.data.ray_hits_w
+
+        if ray_hits_w is None:
+            raise RuntimeError("height_scanner.data.ray_hits_w is None")
+
+        # Expected shape: [num_envs, num_rays, 3]
+        if ray_hits_w.ndim != 3 or ray_hits_w.shape[0] != self.num_envs or ray_hits_w.shape[-1] != 3:
+            raise RuntimeError(f"unexpected ray_hits_w shape: {tuple(ray_hits_w.shape)}")
+
+        grid_size = int(self.cfg.radar_bev_grid_size)
+        expected_rays = grid_size * grid_size
+        if ray_hits_w.shape[1] != expected_rays:
+            raise RuntimeError(
+                f"ray count mismatch: got {ray_hits_w.shape[1]}, expected {expected_rays}. "
+                "Make GridPatternCfg resolution/size match radar_bev_grid_size."
+            )
+
+        hit_z = ray_hits_w[:, :, 2]
+        finite = torch.isfinite(hit_z)
+
+        # ray_hits_w is in world coordinates.
+        # For flat ground, occupancy height is height above each env ground plane,
+        # not distance below the sensor. This avoids marking the ground as occupied.
+        ground_z = self.scene.env_origins[:, 2:3]
+        height_above_ground = hit_z - ground_z
+        height_above_ground = torch.where(finite, height_above_ground, torch.zeros_like(height_above_ground))
+
+        occupied = height_above_ground > float(self.cfg.radar_bev_height_threshold)
+
+        self.radar_bev_obs[:] = occupied.float()
+        return self.radar_bev_obs
+
+
+
+5. Transformer model
+========================================================================================================================
+import torch
+import torch.nn as nn
+
+from skrl.models.torch import Model, GaussianMixin, DeterministicMixin
+from skrl.utils.spaces.torch import unflatten_tensorized_space
+
+
+class HiSAFTransformerSharedModel(GaussianMixin, DeterministicMixin, Model):
+    """Shared actor-critic model for HiSAF Temporal-BEV Transformer.
+
+    Observation layout:
+        states[:, :1024]     -> 4 x 16 x 16 BEV history, newest-first
+        states[:, 1024:1026] -> goal polar features:
+                                [distance_norm, heading_error_norm]
+
+    BEV token:
+        [occ_t, occ_t-0.2, occ_t-0.4, occ_t-0.6, x_norm, y_norm]
+
+    Policy output:
+        16D continuous logits/means
+        [0:9] direction classes
+        [9:16] yaw classes
+    """
+
+    def __init__(self, observation_space, action_space, device):
+        Model.__init__(self, observation_space, action_space, device)
+
+        GaussianMixin.__init__(
+            self,
+            clip_actions=True,
+            clip_log_std=True,
+            min_log_std=-20.0,
+            max_log_std=2.0,
+            reduction="sum",
+            role="policy",
+        )
+        DeterministicMixin.__init__(self, clip_actions=False, role="value")
+
+        self.grid_size = 16
+        self.num_cells = self.grid_size * self.grid_size
+        self.history_len = 4
+        self.goal_dim = 2
+        self.bev_flat_dim = self.history_len * self.num_cells
+
+        self.d_model = 64
+        self.nhead = 4
+        self.num_layers = 2
+        self.ffn_dim = 128
+
+        # BEV grid is aligned with environment cfg:
+        # radar_bev_x_range = [-1, 5]
+        # radar_bev_y_range = [-3, 3]
+        xs = torch.linspace(-1.0, 5.0, self.grid_size)
+        ys = torch.linspace(-3.0, 3.0, self.grid_size)
+        yy, xx = torch.meshgrid(ys, xs, indexing="ij")
+        coords = torch.stack(
+            [
+                xx.reshape(-1) / 5.0,
+                yy.reshape(-1) / 3.0,
+            ],
+            dim=-1,
+        )
+        self.register_buffer("bev_cell_coords", coords, persistent=False)
+
+        # Per-cell token input = 4 temporal occupancies + x/y coordinates.
+        self.bev_token_embed = nn.Sequential(
+            nn.Linear(self.history_len + 2, self.d_model),
+            nn.LayerNorm(self.d_model),
+            nn.ELU(),
+        )
+
+        self.goal_token_embed = nn.Sequential(
+            nn.Linear(self.goal_dim, self.d_model),
+            nn.LayerNorm(self.d_model),
+            nn.ELU(),
+        )
+
+        self.goal_type_embed = nn.Parameter(torch.zeros(1, 1, self.d_model))
+        self.bev_type_embed = nn.Parameter(torch.zeros(1, 1, self.d_model))
+
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=self.d_model,
+            nhead=self.nhead,
+            dim_feedforward=self.ffn_dim,
+            dropout=0.0,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.transformer = nn.TransformerEncoder(
+            encoder_layer,
+            num_layers=self.num_layers,
+        )
+
+        self.post = nn.Sequential(
+            nn.LayerNorm(self.d_model),
+            nn.Linear(self.d_model, 128),
+            nn.ELU(),
+        )
+
+        self.policy_layer = nn.Linear(128, self.num_actions)
+        self.value_layer = nn.Linear(128, 1)
+
+        self.log_std_parameter = nn.Parameter(
+            torch.full(size=(self.num_actions,), fill_value=0.0),
+            requires_grad=True,
+        )
+
+        self._shared_output = None
+
+    def _encode(self, states: torch.Tensor) -> torch.Tensor:
+        # states: [B, 1026]
+        # bev_history: [B, 4, 256] newest-first
+        bev_history = states[:, : self.bev_flat_dim].reshape(
+            -1,
+            self.history_len,
+            self.num_cells,
+        )
+        goal = states[:, self.bev_flat_dim : self.bev_flat_dim + self.goal_dim]
+
+        # Convert to per-cell temporal token: [B, 256, 4]
+        bev_temporal = bev_history.transpose(1, 2).contiguous()
+
+        coords = self.bev_cell_coords.to(device=states.device, dtype=states.dtype)
+        coords = coords.unsqueeze(0).expand(states.shape[0], -1, -1)
+
+        # [B, 256, 6] = [occ_t, occ_t-0.2, occ_t-0.4, occ_t-0.6, x, y]
+        bev_tokens = torch.cat([bev_temporal, coords], dim=-1)
+        bev_tokens = self.bev_token_embed(bev_tokens)
+        bev_tokens = bev_tokens + self.bev_type_embed
+
+        goal_token = self.goal_token_embed(goal).unsqueeze(1)
+        goal_token = goal_token + self.goal_type_embed
+
+        tokens = torch.cat([goal_token, bev_tokens], dim=1)
+        encoded = self.transformer(tokens)
+
+        # Goal token is the decision token.
+        z = encoded[:, 0, :]
+        return self.post(z)
+
+    def act(self, inputs, role):
+        if role == "policy":
+            return GaussianMixin.act(self, inputs, role)
+        elif role == "value":
+            return DeterministicMixin.act(self, inputs, role)
+        raise ValueError(f"Unknown role: {role}")
+
+    def compute(self, inputs, role=""):
+        if role == "policy":
+            states = unflatten_tensorized_space(
+                self.observation_space,
+                inputs.get("states"),
+            )
+            z = self._encode(states)
+            self._shared_output = z
+            output = self.policy_layer(z)
+            return output, self.log_std_parameter, {}
+
+        elif role == "value":
+            if self._shared_output is None:
+                states = unflatten_tensorized_space(
+                    self.observation_space,
+                    inputs.get("states"),
+                )
+                z = self._encode(states)
+            else:
+                z = self._shared_output
+
+            self._shared_output = None
+            value = self.value_layer(z)
+            return value, {}
+
+        raise ValueError(f"Unknown role: {role}")
+
+
+6. Locomotion adapter
+========================================================================================================================
+from __future__ import annotations
+
+from pathlib import Path
+
+import torch
+
+
+def build_isaaclab_go2_flat_obs(
+    robot,
+    locomotion_command_b: torch.Tensor,
+    last_action: torch.Tensor,
+) -> torch.Tensor:
+    """Build the 48D observation used by IsaacLab Go2 flat velocity policy.
+
+    Observation order matches the official manager-based Go2 velocity task:
+
+        base_lin_vel_b       3   scale 2.0
+        base_ang_vel_b       3   scale 0.25
+        projected_gravity_b  3   scale 1.0
+        velocity_commands    3   scale 1.0
+        joint_pos_rel       12   scale 1.0
+        joint_vel_rel       12   scale 0.05
+        actions             12   scale 1.0
+    """
+    joint_pos_rel = robot.data.joint_pos - robot.data.default_joint_pos
+    joint_vel_rel = robot.data.joint_vel - robot.data.default_joint_vel
+
+    return torch.cat(
+        [
+            robot.data.root_lin_vel_b * 2.0,
+            robot.data.root_ang_vel_b * 0.25,
+            robot.data.projected_gravity_b,
+            locomotion_command_b,
+            joint_pos_rel,
+            joint_vel_rel * 0.05,
+            last_action,
+        ],
+        dim=-1,
+    )
+
+
+class JointPDStandLocomotion:
+    def reset(self, env_ids=None):
+        pass
+
+    def act(self, robot, locomotion_command_b: torch.Tensor, last_action: torch.Tensor) -> torch.Tensor:
+        del locomotion_command_b
+        del last_action
+        return torch.zeros_like(robot.data.default_joint_pos)
+
+
+class IsaacLabOfficialGo2FlatLocomotion:
+    """Batch JIT inference wrapper for IsaacLab native Go2 flat locomotion."""
+
+    def __init__(self, policy_path: str | Path, device: str):
+        self.policy_path = Path(policy_path).expanduser()
+        self.device = device
+
+        if not self.policy_path.exists():
+            raise FileNotFoundError(f"Go2 locomotion policy not found: {self.policy_path}")
+
+        self.policy = torch.jit.load(str(self.policy_path), map_location=device)
+        self.policy.eval()
+
+        print(f"[HiSAF] Loaded Go2 locomotion JIT policy: {self.policy_path}")
+
+    def reset(self, env_ids=None):
+        pass
+
+    @torch.no_grad()
+    def act(self, robot, locomotion_command_b: torch.Tensor, last_action: torch.Tensor) -> torch.Tensor:
+        obs = build_isaaclab_go2_flat_obs(robot, locomotion_command_b, last_action)
+        action = self.policy(obs)
+        if isinstance(action, (tuple, list)):
+            action = action[0]
+        return torch.clamp(action, -1.0, 1.0)
+
+
+7. train/play/scripts key lines
+========================================================================================================================
+
+--- train: /home/dion/workplace/HiSAF/hisaf/scripts/skrl/train.py ---
+40: parser.add_argument("--checkpoint", type=str, default=None, help="Path to model checkpoint to resume training.")
+41: parser.add_argument("--max_iterations", type=int, default=None, help="RL Policy training iterations.")
+113: from hisaf.learning.hisaf_transformer_model import HiSAFTransformerSharedModel
+183:     if os.environ.get("HISAF_USE_TRANSFORMER_MODEL", "1") != "1":
+195:         return HiSAFTransformerSharedModel(
+212:             print("[HiSAF] Using HiSAFTransformerSharedModel for direct policy/value")
+225:                 print("[HiSAF] Using HiSAFTransformerSharedModel for nested agent policy/value")
+269:     # skrl trainer.timesteps counts vectorized environment steps, while a PPO
+272:     #   trainer.timesteps = max_iterations * rollouts * num_envs
+273:     if args_cli.max_iterations:
+275:         # Use max_iterations * rollouts, not * num_envs, otherwise 1024 env training
+277:         agent_cfg["trainer"]["timesteps"] = (
+278:             args_cli.max_iterations * int(agent_cfg["agent"]["rollouts"])
+281:             "[HiSAF] max_iterations override:",
+282:             args_cli.max_iterations,
+285:             "=> trainer.timesteps:",
+286:             agent_cfg["trainer"]["timesteps"],
+323:     # get checkpoint path (to resume training)
+324:     resume_path = retrieve_file_path(args_cli.checkpoint) if args_cli.checkpoint else None
+364:     runner = Runner(env, agent_cfg)
+366:     # load checkpoint (if specified)
+368:         print(f"[INFO] Loading model checkpoint from: {resume_path}")
+369:         runner.agent.load(resume_path)
+
+--- play: /home/dion/workplace/HiSAF/hisaf/scripts/skrl/play.py ---
+7: Script to play a checkpoint of an RL agent from skrl.
+21: parser = argparse.ArgumentParser(description="Play a checkpoint of an RL agent from skrl.")
+38: parser.add_argument("--checkpoint", type=str, default=None, help="Path to model checkpoint.")
+41:     "--use_pretrained_checkpoint",
+43:     help="Use the pre-trained checkpoint from Nucleus.",
+110: from hisaf.learning.hisaf_transformer_model import HiSAFTransformerSharedModel
+111: from isaaclab_rl.utils.pretrained_checkpoint import get_published_pretrained_checkpoint
+114: from isaaclab_tasks.utils import get_checkpoint_path
+133:     Training used HiSAFTransformerSharedModel. Play must construct the same
+134:     model class before loading the checkpoint; otherwise state_dict keys will
+139:     if os.environ.get("HISAF_USE_TRANSFORMER_MODEL", "0") != "1":
+151:         return HiSAFTransformerSharedModel(
+168:             print("[HiSAF] Using HiSAFTransformerSharedModel for direct policy/value in play")
+181:                 print("[HiSAF] Using HiSAFTransformerSharedModel for nested agent policy/value in play")
+207:     # grab task name for checkpoint path
+228:     # specify directory for logging experiments (load checkpoint)
+232:     # get checkpoint path
+233:     if args_cli.use_pretrained_checkpoint:
+234:         resume_path = get_published_pretrained_checkpoint("skrl", train_task_name)
+236:             print("[INFO] Unfortunately a pre-trained checkpoint is currently unavailable for this task.")
+238:     elif args_cli.checkpoint:
+239:         resume_path = os.path.abspath(args_cli.checkpoint)
+241:         resume_path = get_checkpoint_path(
+242:             log_root_path, run_dir=f".*_{algorithm}_{args_cli.ml_framework}", other_dirs=["checkpoints"]
+281:     experiment_cfg["agent"]["experiment"]["checkpoint_interval"] = 0  # don't generate checkpoints
+283:     runner = Runner(env, experiment_cfg)
+285:     print(f"[INFO] Loading model checkpoint from: {resume_path}")
+286:     runner.agent.load(resume_path)
+300:             outputs = runner.agent.act(obs, timestep=0, timesteps=0)
+
+--- play_sh: /home/dion/workplace/HiSAF/hisaf/scripts/hisaf/play.sh ---
+6: # Latest working Temporal-BEV Transformer checkpoint
+7: DEFAULT_CHECKPOINT="${HISAF_ROOT}/logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/best_agent.pt"
+10: #   HEADLESS=1 ./scripts/hisaf/play.sh
+11: #   HEADLESS=0 SCENARIO=3 NUM_ENVS=4 ./scripts/hisaf/play.sh
+12: #   CHECKPOINT=/path/to/agent_99500.pt ./scripts/hisaf/play.sh
+13: CHECKPOINT="${CHECKPOINT:-${DEFAULT_CHECKPOINT}}"
+14: HEADLESS="${HEADLESS:-0}"
+15: SCENARIO="${SCENARIO:-3}"
+16: NUM_ENVS="${NUM_ENVS:-4}"
+20: if [ ! -f "${CHECKPOINT}" ]; then
+22:   echo "  ${CHECKPOINT}"
+24:   echo "Available checkpoints:"
+37: echo "CHECKPOINT=${CHECKPOINT}"
+38: echo "HEADLESS=${HEADLESS}"
+39: echo "SCENARIO=${SCENARIO}"
+40: echo "NUM_ENVS=${NUM_ENVS}"
+41: echo "HISAF_USE_TRANSFORMER_MODEL=1"
+44: HISAF_USE_TRANSFORMER_MODEL=1 \
+45: HEADLESS="${HEADLESS}" \
+46: SCENARIO="${SCENARIO}" \
+47: NUM_ENVS="${NUM_ENVS}" \
+48: CHECKPOINT="${CHECKPOINT}" \
+
+--- play_hisaf: /home/dion/workplace/HiSAF/hisaf/scripts/hisaf/play_hisaf_go2_avoidance.sh ---
+10: NUM_ENVS="${NUM_ENVS:-4}"
+11: SCENARIO="${SCENARIO:--1}"        # -1 means task default/random scenarios
+12: HEADLESS="${HEADLESS:-0}"         # 0 = visual play, 1 = headless
+13: CHECKPOINT="${CHECKPOINT:-}"      # manually set checkpoint path if needed
+23: echo "NUM_ENVS=${NUM_ENVS}"
+24: echo "SCENARIO=${SCENARIO}"
+25: echo "HEADLESS=${HEADLESS}"
+28: if [ -z "${CHECKPOINT}" ]; then
+29:   echo "[HiSAF] Searching latest checkpoint under ${HISAF_ROOT}/logs/skrl ..."
+31:   CHECKPOINT="$(find "${HISAF_ROOT}/logs/skrl" -type f \( -name "*.pt" -o -name "*.pth" \) -printf "%T@ %p\n" 2>/dev/null \
+36:   if [ -z "${CHECKPOINT}" ]; then
+37:     echo "[ERROR] No checkpoint found under ${HISAF_ROOT}/logs/skrl"
+39:     echo "        CHECKPOINT=/path/to/checkpoint.pt ./scripts/hisaf/play_hisaf_go2_avoidance.sh"
+44: echo "[HiSAF] Using checkpoint:"
+45: echo "  ${CHECKPOINT}"
+47: HEADLESS_ARGS=()
+48: if [ "${HEADLESS}" = "1" ]; then
+49:   HEADLESS_ARGS+=(--headless)
+54: # Hydra requires +force_scenario=... when the key is appended at runtime.
+55: SCENARIO_ARGS=()
+56: if [ "${SCENARIO}" != "-1" ]; then
+57:   SCENARIO_ARGS+=("+force_scenario=${SCENARIO}")
+66:   --num_envs "${NUM_ENVS}" \
+67:   --checkpoint "${CHECKPOINT}" \
+68:   "${HEADLESS_ARGS[@]}" \
+69:   "${SCENARIO_ARGS[@]}"
+
+--- train_headless: /home/dion/workplace/HiSAF/hisaf/scripts/hisaf/train_hisaf_go2_avoidance_headless.sh ---
+10: # Start with 512. If stable, launch with NUM_ENVS=1024 ./script.sh
+11: NUM_ENVS="${NUM_ENVS:-512}"
+12: MAX_ITERATIONS="${MAX_ITERATIONS:-4000}"
+15: RUN_NAME="hisaf_go2_avoidance_multimesh_${NUM_ENVS}env_${MAX_ITERATIONS}iter_${STAMP}"
+29: echo "NUM_ENVS=${NUM_ENVS}"
+30: echo "MAX_ITERATIONS=${MAX_ITERATIONS}"
+45: echo "${HELP_TEXT}" | grep -E "max_iterations|num_envs|task|headless|experiment|run_name" || true
+51: if echo "${HELP_TEXT}" | grep -q -- "--max_iterations"; then
+52:   echo "[HiSAF] Detected --max_iterations support. Using --max_iterations ${MAX_ITERATIONS}" | tee -a "${LOG_FILE}"
+56:     --num_envs "${NUM_ENVS}" \
+57:     --max_iterations "${MAX_ITERATIONS}" \
+62:   echo "[HiSAF][WARN] --max_iterations not found in train.py --help." | tee -a "${LOG_FILE}"
+64:   echo "[HiSAF][WARN] If this is too short, edit agents/skrl_ppo_cfg.yaml trainer timesteps/rollouts directly." | tee -a "${LOG_FILE}"
+68:     --num_envs "${NUM_ENVS}" \
+
+8. Config YAML
+========================================================================================================================
+seed: 42
+
+models:
+  separate: False
+  policy:
+    class: GaussianMixin
+    clip_actions: True
+    clip_log_std: True
+    min_log_std: -20.0
+    max_log_std: 2.0
+    initial_log_std: 0.0
+    network:
+      - name: net
+        input: STATES
+        layers: [256, 256, 128]
+        activations: elu
+    output: ACTIONS
+  value:
+    class: DeterministicMixin
+    clip_actions: False
+    network:
+      - name: net
+        input: STATES
+        layers: [256, 256, 128]
+        activations: elu
+    output: ONE
+
+memory:
+  class: RandomMemory
+  memory_size: -1
+
+agent:
+  class: PPO
+  rollouts: 32
+  learning_epochs: 5
+  mini_batches: 4
+  discount_factor: 0.99
+  lambda: 0.95
+  learning_rate: 5.0e-04
+  learning_rate_scheduler: KLAdaptiveLR
+  learning_rate_scheduler_kwargs:
+    kl_threshold: 0.01
+  state_preprocessor: null
+  state_preprocessor_kwargs: null
+  value_preprocessor: null
+  value_preprocessor_kwargs: null
+  random_timesteps: 0
+  learning_starts: 0
+  grad_norm_clip: 1.0
+  ratio_clip: 0.2
+  value_clip: 0.2
+  clip_predicted_values: True
+  entropy_loss_scale: 0.02
+  value_loss_scale: 1.0
+  kl_threshold: 0.0
+  rewards_shaper_scale: 1.0
+  time_limit_bootstrap: False
+  experiment:
+    directory: "hisaf_go2_avoidance_direct"
+    experiment_name: ""
+    write_interval: 50
+    checkpoint_interval: 500
+
+trainer:
+  class: SequentialTrainer
+  timesteps: 65536000
+  environment_info: log
+
+
+9. Grep scenario/dynamic/reward/task terms
+========================================================================================================================
+source/hisaf/hisaf/locomotion/go2_locomotion_adapter.py:28:    return torch.cat(
+source/hisaf/hisaf/locomotion/go2_locomotion_adapter.py:49:        return torch.zeros_like(robot.data.default_joint_pos)
+source/hisaf/hisaf/locomotion/go2_locomotion_adapter.py:76:        return torch.clamp(action, -1.0, 1.0)
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py:17:        # override rewards
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py:18:        self.rewards.flat_orientation_l2.weight = -2.5
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py:19:        self.rewards.feet_air_time.weight = 0.25
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py:39:        # disable randomization for play
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/flat_env_cfg.py:41:        # remove random pushing event
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_rough_ppo_cfg.yaml:38:# https://skrl.readthedocs.io/en/latest/api/memories/random.html
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_rough_ppo_cfg.yaml:61:  random_timesteps: 0
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_rough_ppo_cfg.yaml:70:  rewards_shaper_scale: 1.0
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_flat_ppo_cfg.yaml:38:# https://skrl.readthedocs.io/en/latest/api/memories/random.html
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_flat_ppo_cfg.yaml:61:  random_timesteps: 0
+source/hisaf/hisaf/tasks/manager_based/locomotion/velocity/config/go2/skrl_flat_ppo_cfg.yaml:70:  rewards_shaper_scale: 1.0
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:16:from isaaclab.utils.math import sample_uniform
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:39:        # we need to explicitly filter collisions for CPU simulation
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:41:            self.scene.filter_collisions(global_prim_paths=[])
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:65:        return observations
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:67:    def _get_rewards(self) -> torch.Tensor:
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:68:        total_reward = compute_rewards(
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:80:        return total_reward
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:89:        return out_of_bounds, time_out
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:97:        joint_pos[:, self._pole_dof_idx] += sample_uniform(
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:117:def compute_rewards(
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:134:    total_reward = rew_alive + rew_termination + rew_pole_pos + rew_cart_vel + rew_pole_vel
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env.py:135:    return total_reward
+source/hisaf/hisaf/tasks/direct/hisaf/agents/skrl_ppo_cfg.yaml:33:# https://skrl.readthedocs.io/en/latest/api/memories/random.html
+source/hisaf/hisaf/tasks/direct/hisaf/agents/skrl_ppo_cfg.yaml:56:  random_timesteps: 0
+source/hisaf/hisaf/tasks/direct/hisaf/agents/skrl_ppo_cfg.yaml:65:  rewards_shaper_scale: 0.1
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env_cfg.py:40:    # - reward scales
+source/hisaf/hisaf/tasks/direct/hisaf/hisaf_env_cfg.py:47:    initial_pole_angle_range = [-0.25, 0.25]  # pole angle sample range on reset [rad]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:34:        output = 9 translation-direction logits + 7 yaw-class logits
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:48:    # Temporal BEV history 4x16x16 + goal polar [distance_norm, heading_error_norm]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:66:        collision_group=-1,
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:71:            dynamic_friction=1.0,
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:97:            direction=(0.0, 0.0, -1.0),
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:118:    obstacle = RigidObjectCfg(
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:127:            collision_props=sim_utils.CollisionPropertiesCfg(),
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:139:    # Route and scenario parameters
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:142:    goal_x = 12.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:144:    obstacle_radius = 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:146:    collision_distance = 0.45
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:148:    dynamic_obstacle_min_speed = 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:149:    dynamic_obstacle_max_speed = 0.9
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:151:    enabled_scenarios = (
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:157:    force_scenario = -1
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:164:    # Reset randomization. Keep off by default for deterministic debugging.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:165:    locomotion_reset_randomize = False
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:176:    direction_num_classes = 9
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:179:    reward_no_progress_threshold = 0.002
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:180:    reward_no_progress_weight = 1.5
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:181:    reward_idle_speed_threshold = 0.08
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:182:    reward_idle_weight = 2.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:183:    reward_goal_distance_weight = 0.50
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:190:    # Reward weights. Goal-reaching must dominate static heading reward.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:191:    reward_progress_weight = 60.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:192:    reward_goal_distance_delta_weight = 45.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:193:    reward_heading_alignment_weight = 0.05
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:194:    reward_heading_error_weight = 0.25
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:195:    reward_time_penalty = 0.08
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:196:    reward_stop_penalty = 3.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:197:    reward_dynamic_stop_weight = 2.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:198:    reward_action_rate_weight = 0.005
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:199:    reward_lateral_weight = 0.05
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:200:    reward_proximity_weight = 0.8
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:201:    reward_too_close_weight = 0.8
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:202:    reward_collision_weight = 18.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:203:    reward_out_of_road_weight = 8.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:204:    reward_fall_weight = 10.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:205:    reward_reached_goal_weight = 180.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:206:    # Encourage stop only near the goal; far-away stop is still penalized.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:207:    goal_stop_radius = 0.6
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:208:    reward_goal_stop_weight = 8.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:227:    radar_bev_obstacle_height = 0.7
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:248:        self.scenario_ids = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:250:        self.goal_pos_w = torch.zeros(self.num_envs, 3, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:251:        self.obstacle_pos_w = torch.zeros(self.num_envs, 3, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:252:        self.obstacle_vel_w = torch.zeros(self.num_envs, 3, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:255:        self.command_speed = torch.zeros(self.num_envs, 1, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:262:        self.selected_direction_ids = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:264:        self.selected_direction_onehot = torch.zeros(
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:265:            self.num_envs, int(self.cfg.direction_num_classes), device=self.device
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:306:        self.prev_goal_dist = torch.zeros(self.num_envs, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:318:        self.obstacle = RigidObject(self.cfg.obstacle)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:319:        self.scene.rigid_objects["obstacle"] = self.obstacle
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:329:        self.scene.filter_collisions(global_prim_paths=[self.cfg.terrain.prim_path])
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:339:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:344:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:362:        return torch.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:369:        return quat
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:379:        return torch.stack([x_b, y_b], dim=-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:381:    def _compute_goal_command(self):
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:383:        to_goal = self.goal_pos_w[:, :2] - root_pos[:, :2]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:384:        dist = torch.norm(to_goal, dim=-1, keepdim=True).clamp_min(1.0e-6)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:385:        self.command_dir_w[:] = to_goal / dist
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:386:        self.command_speed[:] = float(self.cfg.base_command_vx)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:388:    def _get_direction_table(self) -> torch.Tensor:
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:407:        return dirs
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:410:        return torch.linspace(
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:419:        n_dir = int(self.cfg.direction_num_classes)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:422:        direction_logits = self.actions[:, :n_dir]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:426:        #   direction all-zero -> forward, not arbitrary later class
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:430:        direction_bias = torch.zeros((n_dir,), device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:431:        direction_bias[0] = eps  # forward
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:436:        direction_ids = torch.argmax(direction_logits + direction_bias.unsqueeze(0), dim=-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:439:        self.selected_direction_ids[:] = direction_ids
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:442:        self.selected_direction_onehot.zero_()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:443:        self.selected_direction_onehot.scatter_(1, direction_ids.unsqueeze(-1), 1.0)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:448:        return direction_ids, yaw_ids
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:452:        self._compute_goal_command()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:454:        direction_ids, yaw_ids = self._select_command_from_action()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:455:        direction_table = self._get_direction_table()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:458:        selected_dir_b = direction_table[direction_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:461:        speed = torch.full((self.num_envs,), float(self.cfg.base_command_vx), device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:463:        target_cmd[:, 0] = speed * selected_dir_b[:, 0]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:464:        target_cmd[:, 1] = speed * selected_dir_b[:, 1]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:475:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:488:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:495:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:518:        is_dynamic = self.scenario_ids == SCENARIO_DYNAMIC_CROSSING
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:519:        self.obstacle_pos_w[is_dynamic] += self.obstacle_vel_w[is_dynamic] * dt
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:521:        local_y = self.obstacle_pos_w[:, 1] - self.scene.env_origins[:, 1]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:522:        crossed = is_dynamic & (torch.abs(local_y) > 1.25)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:523:        self.obstacle_vel_w[crossed, 1] *= -1.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:527:        self._sync_obstacle_to_sim()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:535:        """Build robot-base polar goal observation.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:538:            [distance_to_goal_norm, heading_error_norm]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:540:        distance_to_goal_norm:
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:541:            clamp(distance / goal_x, 0, 1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:544:            atan2(goal_y_b, goal_x_b) / pi, in [-1, 1]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:547:        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:548:        waypoint_b = self._world_xy_to_base_xy(to_goal_w)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:551:        d_scale = max(float(self.cfg.goal_x), 1.0)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:557:        return self.waypoint_features
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:561:        """Fallback BEV occupancy from simulator obstacle position.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:578:        rel_obstacle_w = self.obstacle_pos_w[:, :2] - root_pos[:, :2]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:579:        rel_obstacle_b = self._world_xy_to_base_xy(rel_obstacle_w)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:581:        delta = cell_centers.unsqueeze(0) - rel_obstacle_b.unsqueeze(1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:584:        occupied_by_radius = dist <= float(self.cfg.obstacle_radius)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:585:        avg_height = occupied_by_radius.float() * float(self.cfg.radar_bev_obstacle_height)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:588:        in_range_x = (rel_obstacle_b[:, 0] >= x_min) & (rel_obstacle_b[:, 0] <= x_max)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:589:        in_range_y = (rel_obstacle_b[:, 1] >= y_min) & (rel_obstacle_b[:, 1] <= y_max)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:590:        obstacle_in_range = (in_range_x & in_range_y).unsqueeze(-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:592:        self.radar_bev_obs[:] = (occupied & obstacle_in_range).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:593:        return self.radar_bev_obs
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:642:        return self.radar_bev_obs
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:650:            2. fallback obstacle-position scaffold, if enabled
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:654:                return self._build_radar_bev_multimesh_observation()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:661:        return self._build_radar_bev_scaffold_observation()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:700:        return history.reshape(self.num_envs, history_len * history.shape[-1])
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:714:        return {"policy": obs}
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:717:    def _get_rewards(self) -> torch.Tensor:
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:720:        self._compute_goal_command()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:722:        to_goal_w = self.goal_pos_w[:, :2] - root_pos[:, :2]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:723:        goal_dist = torch.norm(to_goal_w, dim=-1).clamp_min(1.0e-6)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:728:        # Dense distance shaping: positive when distance to goal decreases.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:729:        # This is the main anti-idling reward.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:730:        goal_dist_delta = self.prev_goal_dist - goal_dist
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:733:        self.prev_goal_dist[:] = goal_dist
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:736:        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:737:        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:739:        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:740:        too_close = (~is_baseline) & (dist_to_obstacle < (self.cfg.obstacle_radius + self.cfg.safety_margin + 0.5))
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:744:        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:750:        safe_dist = self.cfg.obstacle_radius + self.cfg.safety_margin + 0.8
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:751:        proximity_penalty = torch.clamp(safe_dist - dist_to_obstacle, min=0.0) / safe_dist
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:752:        proximity_penalty = proximity_penalty * (~is_baseline).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:756:        # obstacle instead of committing to a detour and reaching the goal.
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:757:        speed_xy = torch.norm(self.robot.data.root_lin_vel_w[:, :2], dim=-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:758:        idle_penalty = (speed_xy < float(self.cfg.reward_idle_speed_threshold)).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:759:        idle_penalty = idle_penalty * (~reached_goal).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:761:        no_progress_penalty = (progress < float(self.cfg.reward_no_progress_threshold)).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:762:        no_progress_penalty = no_progress_penalty * (~reached_goal).float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:764:        to_goal_b = self._world_xy_to_base_xy(to_goal_w)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:765:        heading_error = torch.atan2(to_goal_b[:, 1], to_goal_b[:, 0])
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:769:        stop_id = int(self.cfg.direction_num_classes) - 1
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:770:        stop_selected = self.selected_direction_ids == stop_id
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:771:        is_dynamic_scenario = self.scenario_ids == 3
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:772:        dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:773:        near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:774:        goal_stop_bonus = stop_selected.float() * near_goal_for_stop.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:776:        reward = (
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:777:            float(self.cfg.reward_progress_weight) * progress
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:778:            + float(self.cfg.reward_goal_distance_delta_weight) * goal_dist_delta
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:779:            - float(self.cfg.reward_goal_distance_weight) * (goal_dist / float(self.cfg.goal_x))
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:780:            + float(self.cfg.reward_heading_alignment_weight) * heading_alignment
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:781:            - float(self.cfg.reward_heading_error_weight) * heading_error_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:782:            - float(self.cfg.reward_time_penalty)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:783:            - float(self.cfg.reward_stop_penalty) * stop_selected.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:784:            - float(self.cfg.reward_dynamic_stop_weight) * dynamic_stop_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:785:            - float(self.cfg.reward_idle_weight) * idle_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:786:            - float(self.cfg.reward_no_progress_weight) * no_progress_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:787:            - float(self.cfg.reward_action_rate_weight) * action_rate
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:788:            - float(self.cfg.reward_lateral_weight) * lateral_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:789:            - float(self.cfg.reward_proximity_weight) * proximity_penalty
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:790:            - float(self.cfg.reward_too_close_weight) * too_close.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:791:            - float(self.cfg.reward_collision_weight) * collision.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:792:            - float(self.cfg.reward_out_of_road_weight) * out_of_road.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:793:            - float(self.cfg.reward_fall_weight) * fall_down.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:794:            + float(self.cfg.reward_reached_goal_weight) * reached_goal.float()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:795:            + float(self.cfg.reward_goal_stop_weight) * goal_stop_bonus
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:798:        return reward
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:804:        dist_to_obstacle = torch.norm((self.obstacle_pos_w - root_pos)[:, :2], dim=-1)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:805:        is_baseline = self.scenario_ids == SCENARIO_BASELINE
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:807:        collision = (~is_baseline) & (dist_to_obstacle < self.cfg.collision_distance)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:812:        reached_goal = root_pos[:, 0] > (self.scene.env_origins[:, 0] + self.cfg.goal_x)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:816:        terminated = reached_goal | ((collision | out_of_road | fall_down) & (~in_grace))
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:819:        self._last_collision = collision
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:821:        self._last_reached_goal = reached_goal
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:825:        return terminated, time_out
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:842:        if bool(self.cfg.locomotion_reset_randomize):
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:874:        if self.cfg.force_scenario >= 0:
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:875:            scenario_ids = torch.full(
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:877:                int(self.cfg.force_scenario),
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:882:            enabled = torch.tensor(self.cfg.enabled_scenarios, dtype=torch.long, device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:883:            sample_idx = torch.randint(0, len(enabled), (num_reset,), device=self.device)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:884:            scenario_ids = enabled[sample_idx]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:886:        self.scenario_ids[env_ids] = scenario_ids
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:888:        self.goal_pos_w[env_ids] = self.scene.env_origins[env_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:889:        self.goal_pos_w[env_ids, 0] += self.cfg.goal_x
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:891:        self.obstacle_pos_w[env_ids] = self.scene.env_origins[env_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:892:        self.obstacle_pos_w[env_ids, 0] += 100.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:893:        self.obstacle_pos_w[env_ids, 1] += 100.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:894:        self.obstacle_pos_w[env_ids, 2] += 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:895:        self.obstacle_vel_w[env_ids] = 0.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:897:        center_ids = env_ids[scenario_ids == SCENARIO_STATIC_CENTER]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:902:            self.obstacle_pos_w[center_ids] = self.scene.env_origins[center_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:903:            self.obstacle_pos_w[center_ids, 0] += x
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:904:            self.obstacle_pos_w[center_ids, 1] += y
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:905:            self.obstacle_pos_w[center_ids, 2] += 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:907:        offset_ids = env_ids[scenario_ids == SCENARIO_STATIC_OFFSET]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:913:            self.obstacle_pos_w[offset_ids] = self.scene.env_origins[offset_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:914:            self.obstacle_pos_w[offset_ids, 0] += x
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:915:            self.obstacle_pos_w[offset_ids, 1] += y
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:916:            self.obstacle_pos_w[offset_ids, 2] += 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:918:        dyn_ids = env_ids[scenario_ids == SCENARIO_DYNAMIC_CROSSING]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:924:            speed = self.cfg.dynamic_obstacle_min_speed + torch.rand(n, device=self.device) * (
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:925:                self.cfg.dynamic_obstacle_max_speed - self.cfg.dynamic_obstacle_min_speed
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:928:            self.obstacle_pos_w[dyn_ids] = self.scene.env_origins[dyn_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:929:            self.obstacle_pos_w[dyn_ids, 0] += x
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:930:            self.obstacle_pos_w[dyn_ids, 1] += y
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:931:            self.obstacle_pos_w[dyn_ids, 2] += 0.35
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:933:            self.obstacle_vel_w[dyn_ids, 0] = 0.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:934:            self.obstacle_vel_w[dyn_ids, 1] = side * speed
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:935:            self.obstacle_vel_w[dyn_ids, 2] = 0.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:943:        self.selected_direction_ids[env_ids] = 0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:946:        self.selected_direction_onehot[env_ids] = 0.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:947:        self.selected_direction_onehot[env_ids, 0] = 1.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:957:        self.command_speed[env_ids] = 0.0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:962:        self.prev_goal_dist[env_ids] = torch.norm(
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:963:            (self.goal_pos_w[env_ids, :2] - root_state[:, :2]), dim=-1
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:966:        self._sync_obstacle_to_sim(env_ids)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:968:    def _sync_obstacle_to_sim(self, env_ids: torch.Tensor | None = None):
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:972:        root_state = self.obstacle.data.default_root_state[env_ids].clone()
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:973:        root_state[:, 0:3] = self.obstacle_pos_w[env_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:975:        root_state[:, 7:10] = self.obstacle_vel_w[env_ids]
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:978:        self.obstacle.write_root_pose_to_sim(root_state[:, 0:7], env_ids)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:979:        self.obstacle.write_root_velocity_to_sim(root_state[:, 7:13], env_ids)
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:984:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:989:            return
+source/hisaf/hisaf/tasks/direct/go2_avoidance/go2_avoidance_env.py:995:            f"scenario={int(self.scenario_ids[env_id].detach().cpu().item())}",
+source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml:47:  random_timesteps: 0
+source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml:56:  rewards_shaper_scale: 1.0
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:13:        states[:, 1024:1026] -> goal polar features:
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:21:        [0:9] direction classes
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:42:        self.goal_dim = 2
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:72:        self.goal_token_embed = nn.Sequential(
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:73:            nn.Linear(self.goal_dim, self.d_model),
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:78:        self.goal_type_embed = nn.Parameter(torch.zeros(1, 1, self.d_model))
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:119:        goal = states[:, self.bev_flat_dim : self.bev_flat_dim + self.goal_dim]
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:132:        goal_token = self.goal_token_embed(goal).unsqueeze(1)
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:133:        goal_token = goal_token + self.goal_type_embed
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:135:        tokens = torch.cat([goal_token, bev_tokens], dim=1)
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:140:        return self.post(z)
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:144:            return GaussianMixin.act(self, inputs, role)
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:146:            return DeterministicMixin.act(self, inputs, role)
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:158:            return output, self.log_std_parameter, {}
+source/hisaf/hisaf/learning/hisaf_transformer_model.py:172:            return value, {}
+source/hisaf/hisaf/ui_extension_example.py:12:    return x**x
+scripts/skrl/play.py:78:import random
+scripts/skrl/play.py:141:        return
+scripts/skrl/play.py:146:        return
+scripts/skrl/play.py:151:        return HiSAFTransformerSharedModel(
+scripts/skrl/play.py:170:            return models
+scripts/skrl/play.py:183:                return models
+scripts/skrl/play.py:219:        # randomly sample a seed if seed = -1
+scripts/skrl/play.py:221:        args_cli.seed = random.randint(0, 10000)
+scripts/skrl/play.py:224:    # note: certain randomization occur in the environment initialization so we set the seed here
+scripts/skrl/play.py:237:            return
+scripts/skrl/train.py:79:import random
+scripts/skrl/train.py:115:# Optional debug helper: identify which PPO memory sample is None.
+scripts/skrl/train.py:120:        return
+scripts/skrl/train.py:126:        return
+scripts/skrl/train.py:128:    if getattr(Memory.add_samples, "_hisaf_debug_patched", False):
+scripts/skrl/train.py:129:        return
+scripts/skrl/train.py:131:    _orig_add_samples = Memory.add_samples
+scripts/skrl/train.py:133:    def _debug_add_samples(self, **tensors):
+scripts/skrl/train.py:136:            print("[HiSAF][SKRL NONE DEBUG] Memory.add_samples received None keys:", none_keys)
+scripts/skrl/train.py:145:            raise RuntimeError(f"SKRL Memory.add_samples None keys: {none_keys}")
+scripts/skrl/train.py:146:        return _orig_add_samples(self, **tensors)
+scripts/skrl/train.py:148:    _debug_add_samples._hisaf_debug_patched = True
+scripts/skrl/train.py:149:    Memory.add_samples = _debug_add_samples
+scripts/skrl/train.py:150:    print("[HiSAF] Installed skrl Memory.add_samples None debug patch")
+scripts/skrl/train.py:175:    IsaacLab/skrl may return models in either of these structures:
+scripts/skrl/train.py:185:        return
+scripts/skrl/train.py:190:        return
+scripts/skrl/train.py:195:        return HiSAFTransformerSharedModel(
+scripts/skrl/train.py:214:            return models
+scripts/skrl/train.py:227:                return models
+scripts/skrl/train.py:293:    # randomly sample a seed if seed = -1
+scripts/skrl/train.py:295:        args_cli.seed = random.randint(0, 10000)
+scripts/skrl/train.py:298:    # note: certain randomization occur in the environment initialization so we set the seed here
+scripts/set_go2_avoidance_scenario.py:6:    "random": -1,
+scripts/set_go2_avoidance_scenario.py:11:    "dynamic_crossing": 3,
+scripts/set_go2_avoidance_scenario.py:16:    print("  python scripts/set_go2_avoidance_scenario.py baseline")
+scripts/set_go2_avoidance_scenario.py:17:    print("  python scripts/set_go2_avoidance_scenario.py static_center")
+scripts/set_go2_avoidance_scenario.py:18:    print("  python scripts/set_go2_avoidance_scenario.py static_offset")
+scripts/set_go2_avoidance_scenario.py:19:    print("  python scripts/set_go2_avoidance_scenario.py dynamic_crossing")
+scripts/set_go2_avoidance_scenario.py:20:    print("  python scripts/set_go2_avoidance_scenario.py random")
+scripts/set_go2_avoidance_scenario.py:29:if "force_scenario =" not in text:
+scripts/set_go2_avoidance_scenario.py:30:    raise RuntimeError("force_scenario is not found. Please apply the env patch first.")
+scripts/set_go2_avoidance_scenario.py:33:    r"force_scenario\s*=\s*-?\d+",
+scripts/set_go2_avoidance_scenario.py:34:    f"force_scenario = {value}",
+scripts/set_go2_avoidance_scenario.py:39:print(f"[OK] force_scenario set to {value}: {name}")
+scripts/hisaf/export_official_go2_pretrained_policy.sh:32:# timeout is intentional: after export, we stop the play loop.
+scripts/hisaf/play_hisaf_go2_avoidance.sh:11:SCENARIO="${SCENARIO:--1}"        # -1 means task default/random scenarios
+scripts/hisaf/play_hisaf_go2_avoidance.sh:52:# Optional scenario override.
+scripts/hisaf/play_hisaf_go2_avoidance.sh:53:# -1 = random / default enabled_scenarios.
+scripts/hisaf/play_hisaf_go2_avoidance.sh:54:# Hydra requires +force_scenario=... when the key is appended at runtime.
+scripts/hisaf/play_hisaf_go2_avoidance.sh:57:  SCENARIO_ARGS+=("+force_scenario=${SCENARIO}")
+scripts/hisaf/run_simple_avoidance_loop.py:16:    parser.add_argument("--scenario", type=int, default=-1, help="-1 random, 0 baseline, 1 static_center, 2 static_offset, 3 dynamic_crossing")
+scripts/hisaf/run_simple_avoidance_loop.py:18:    return parser.parse_args()
+scripts/hisaf/run_simple_avoidance_loop.py:28:        direction logits [0:9]
+scripts/hisaf/run_simple_avoidance_loop.py:40:        rel = uenv.obstacle_pos_w[:, :2] - root_pos[:, :2]
+scripts/hisaf/run_simple_avoidance_loop.py:65:        # Very close -> backward/stop + neutral yaw
+scripts/hisaf/run_simple_avoidance_loop.py:71:        return logits
+scripts/hisaf/run_simple_avoidance_loop.py:87:    # Force scenario if the cfg supports it.
+scripts/hisaf/run_simple_avoidance_loop.py:88:    if hasattr(env.unwrapped.cfg, "force_scenario"):
+scripts/hisaf/run_simple_avoidance_loop.py:89:        env.unwrapped.cfg.force_scenario = int(args.scenario)
+scripts/hisaf/run_simple_avoidance_loop.py:99:    print("[HiSAF LOOP] scenario:", args.scenario)
+scripts/hisaf/run_simple_avoidance_loop.py:104:        obs, reward, terminated, truncated, info = env.step(action)
+scripts/hisaf/run_simple_avoidance_loop.py:112:            rel_obs = (uenv.obstacle_pos_w[env_id] - uenv.robot.data.root_pos_w[env_id]).detach().cpu().tolist()
+scripts/hisaf/run_simple_avoidance_loop.py:113:            scenario = int(uenv.scenario_ids[env_id].detach().cpu().item())
+scripts/hisaf/run_simple_avoidance_loop.py:118:                f"scenario={scenario}",
+scripts/hisaf/run_simple_avoidance_loop.py:120:                f"reward={reward[env_id].detach().cpu().item():.3f}",
+scripts/hisaf/run_simple_avoidance_loop.py:124:                f"obstacle_rel={rel_obs}",
+scripts/random_agent.py:6:"""Script to an environment with random action agent."""
+scripts/random_agent.py:59:            # sample actions from -1 to 1
+
+
+10. Py compile
+========================================================================================================================
+
+
+11. Latest checkpoints
+========================================================================================================================
+1780450671.7102147110 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_160000.pt | 1003041 bytes
+1780450513.1791910220 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_159500.pt | 1003041 bytes
+1780450354.5277720220 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_159000.pt | 1003041 bytes
+1780450204.8968976620 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_158500.pt | 1003041 bytes
+1780450046.3903419950 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_158000.pt | 1003041 bytes
+1780449887.8922841560 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_157500.pt | 1003041 bytes
+1780449738.3896922870 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_157000.pt | 1003041 bytes
+1780449580.0808962360 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_156500.pt | 1003041 bytes
+1780449430.6084191560 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_156000.pt | 1003041 bytes
+1780449272.0660153530 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_155500.pt | 1003041 bytes
+1780449113.4937542140 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_155000.pt | 1003041 bytes
+1780448963.7236851930 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_154500.pt | 1003041 bytes
+1780448805.2428668720 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_154000.pt | 1003041 bytes
+1780448646.9764026980 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_153500.pt | 1003041 bytes
+1780448497.5353489390 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_153000.pt | 1003041 bytes
+1780448339.1979837190 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_152500.pt | 1003041 bytes
+1780448189.6893317310 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_152000.pt | 1003041 bytes
+1780448031.0719804420 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_151500.pt | 1003041 bytes
+1780447872.5332423900 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_151000.pt | 1003041 bytes
+1780447722.9052153320 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_150500.pt | 1003041 bytes
+1780447564.3804846910 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_150000.pt | 1003041 bytes
+1780447406.1093907910 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_149500.pt | 1003041 bytes
+1780447256.6988808570 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_149000.pt | 1003041 bytes
+1780447098.3501355300 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_148500.pt | 1003041 bytes
+1780446948.9564371370 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_148000.pt | 1003041 bytes
+1780446790.5224197500 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_147500.pt | 1003041 bytes
+1780446632.1951873520 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_147000.pt | 1003041 bytes
+1780446482.8448688970 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_146500.pt | 1003041 bytes
+1780446324.5979662490 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_146000.pt | 1003041 bytes
+1780446166.1905197730 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_145500.pt | 1003041 bytes
+1780446016.8196568690 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_145000.pt | 1003041 bytes
+1780445858.3925360330 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_144500.pt | 1003041 bytes
+1780445709.0095413190 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_144000.pt | 1003041 bytes
+1780445550.7003727610 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_143500.pt | 1003041 bytes
+1780445392.4503409860 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_143000.pt | 1003041 bytes
+1780445243.0609689690 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_142500.pt | 1003041 bytes
+1780445084.8877273650 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_142000.pt | 1003041 bytes
+1780444926.5766981180 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_141500.pt | 1003041 bytes
+1780444777.2789343630 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_141000.pt | 1003041 bytes
+1780444618.8555644930 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_140500.pt | 1003041 bytes
+1780444469.3696416850 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_140000.pt | 1003041 bytes
+1780444310.9824758750 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_139500.pt | 1003041 bytes
+1780444152.6102761950 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_139000.pt | 1003041 bytes
+1780444003.0911210560 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_138500.pt | 1003041 bytes
+1780443844.6549203510 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_138000.pt | 1003041 bytes
+1780443686.2691232160 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_137500.pt | 1003041 bytes
+1780443536.8518477080 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_137000.pt | 1003041 bytes
+1780443378.5890286410 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_136500.pt | 1003041 bytes
+1780443229.2371453310 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_136000.pt | 1003041 bytes
+1780443070.7640168670 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_135500.pt | 1003041 bytes
+1780442912.3117924320 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_135000.pt | 1003041 bytes
+1780442762.9006323960 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_134500.pt | 1003041 bytes
+1780442604.5031105350 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_134000.pt | 1003041 bytes
+1780442446.0363473290 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_133500.pt | 1003041 bytes
+1780442296.4664973320 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_133000.pt | 1003041 bytes
+1780442138.0029904260 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_132500.pt | 1003041 bytes
+1780441988.3191882530 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_132000.pt | 1003041 bytes
+1780441829.7253172130 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_131500.pt | 1003041 bytes
+1780441671.1923565050 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_131000.pt | 1003041 bytes
+1780441521.6074324570 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_130500.pt | 1003041 bytes
+1780441363.2843575150 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_130000.pt | 1003041 bytes
+1780441204.8135191460 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_129500.pt | 1003041 bytes
+1780441055.2379098990 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_129000.pt | 1003041 bytes
+1780440896.8445259560 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_128500.pt | 1003041 bytes
+1780440747.3914956220 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_128000.pt | 1003041 bytes
+1780440589.0079401300 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_127500.pt | 1003041 bytes
+1780440430.5140506180 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_127000.pt | 1003041 bytes
+1780440280.8019281220 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_126500.pt | 1003041 bytes
+1780440120.6171466530 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_126000.pt | 1003041 bytes
+1780439962.2569971740 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_125500.pt | 1003041 bytes
+1780439812.7146429150 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_125000.pt | 1003041 bytes
+1780439654.4096402020 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_124500.pt | 1003041 bytes
+1780439504.9718432370 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_124000.pt | 1003041 bytes
+1780439346.6021104330 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_123500.pt | 1003041 bytes
+1780439188.0613666050 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_123000.pt | 1003041 bytes
+1780439038.6247496520 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_122500.pt | 1003041 bytes
+1780438880.0646415170 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_122000.pt | 1003041 bytes
+1780438721.8152521030 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_121500.pt | 1003041 bytes
+1780438572.2727969790 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_121000.pt | 1003041 bytes
+1780438413.9195005280 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_120500.pt | 1003041 bytes
+1780438264.3758928580 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_120000.pt | 1003041 bytes
+1780438105.7899341910 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_119500.pt | 1003041 bytes
+1780437947.2966533370 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_119000.pt | 1003041 bytes
+1780437797.5322320890 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_118500.pt | 1003041 bytes
+1780437639.0938395140 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_118000.pt | 1003041 bytes
+1780437480.5161295880 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_117500.pt | 1003041 bytes
+1780437330.9292608950 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_117000.pt | 1003041 bytes
+1780437172.4156579830 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_116500.pt | 1003041 bytes
+1780437023.0471672960 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_116000.pt | 1003041 bytes
+1780436864.7576695080 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_115500.pt | 1003041 bytes
+1780436706.4972027700 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_115000.pt | 1003041 bytes
+1780436557.0848005970 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_114500.pt | 1003041 bytes
+1780436398.8004297630 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_114000.pt | 1003041 bytes
+1780436240.4761358710 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_113500.pt | 1003041 bytes
+1780436091.0379541920 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_113000.pt | 1003041 bytes
+1780435932.6058991390 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_112500.pt | 1003041 bytes
+1780435783.1370220510 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_112000.pt | 1003041 bytes
+1780435624.8304030680 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_111500.pt | 1003041 bytes
+1780435466.4781341320 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_111000.pt | 1003041 bytes
+1780435317.1362578710 logs/skrl/hisaf_go2_avoidance_direct/2026-06-02_19-51-01_ppo_torch/checkpoints/agent_110500.pt | 1003041 bytes

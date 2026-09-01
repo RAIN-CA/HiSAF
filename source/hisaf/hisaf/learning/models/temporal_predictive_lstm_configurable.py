@@ -60,7 +60,7 @@ class HiSAFConfigurablePredictiveLSTMSharedModel(HiSAFSharedModelBase):
                 f"got {self.velocity_fusion!r}"
             )
 
-        self.grid_size = 16
+        self.grid_size = _env_int("HISAF_MODEL_GRID_SIZE", 16)
         self.num_cells = self.grid_size * self.grid_size
         self.goal_dim = 2
         self.bev_flat_dim = self.history_len * self.num_cells

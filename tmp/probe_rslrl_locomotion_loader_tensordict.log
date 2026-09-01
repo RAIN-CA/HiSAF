@@ -1,0 +1,82 @@
+[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H   [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 119, in main
+    model = ActorCritic(**kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/modules/actor_critic.py", line 45, in __init__
+    assert len(obs[obs_group].shape) == 2, "The ActorCritic module only supports 1D observations."
+               ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'int' object has no attribute 'shape'
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 119, in main
+    model = ActorCritic(**kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/modules/actor_critic.py", line 45, in __init__
+    assert len(obs[obs_group].shape) == 2, "The ActorCritic module only supports 1D observations."
+               ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'tuple' object has no attribute 'shape'
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 119, in main
+    model = ActorCritic(**kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/modules/actor_critic.py", line 45, in __init__
+    assert len(obs[obs_group].shape) == 2, "The ActorCritic module only supports 1D observations."
+               ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'int' object has no attribute 'shape'
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 119, in main
+    model = ActorCritic(**kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/rsl_rl/modules/actor_critic.py", line 45, in __init__
+    assert len(obs[obs_group].shape) == 2, "The ActorCritic module only supports 1D observations."
+               ^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'tuple' object has no attribute 'shape'
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 119, in main
+    model = ActorCritic(**kwargs)
+            ^^^^^^^^^^^^^^^^^^^^^
+TypeError: ActorCritic.__init__() missing 2 required positional arguments: 'obs' and 'obs_groups'
+============================================================
+[HiSAF] Probe RSL-RL locomotion loader
+checkpoint: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
+checkpoint_exists: True
+torch: 2.7.0+cu128
+cuda: True
+============================================================
+ActorCritic: <class 'rsl_rl.modules.actor_critic.ActorCritic'>
+ActorCritic signature: (obs: 'TensorDict', obs_groups: 'dict[str, list[str]]', num_actions: 'int', actor_obs_normalization: 'bool' = False, critic_obs_normalization: 'bool' = False, actor_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], critic_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], activation: 'str' = 'elu', init_noise_std: 'float' = 1.0, noise_std_type: 'str' = 'scalar', state_dependent_std: 'bool' = False, **kwargs: 'dict[str, Any]') -> 'None'
+checkpoint type: <class 'dict'>
+checkpoint top keys: ['model_state_dict', 'optimizer_state_dict', 'iter', 'infos']
+state_dict num keys: 17
+state_dict first keys: ['std', 'actor.0.weight', 'actor.0.bias', 'actor.2.weight', 'actor.2.bias', 'actor.4.weight', 'actor.4.bias', 'actor.6.weight', 'actor.6.bias', 'critic.0.weight', 'critic.0.bias', 'critic.2.weight', 'critic.2.bias', 'critic.4.weight', 'critic.4.bias', 'critic.6.weight', 'critic.6.bias']
+
+------------------------------------------------------------
+TRY: new_api_policy_critic_int
+kwargs: {'obs': {'policy': 48, 'critic': 48}, 'obs_groups': {'policy': ['policy'], 'critic': ['critic']}, 'num_actions': 12, 'actor_hidden_dims': [128, 128, 128], 'critic_hidden_dims': [128, 128, 128], 'activation': 'elu', 'init_noise_std': 1.0, 'noise_std_type': 'scalar'}
+FAILED: new_api_policy_critic_int AttributeError 'int' object has no attribute 'shape'
+
+------------------------------------------------------------
+TRY: new_api_policy_critic_tuple
+kwargs: {'obs': {'policy': (48,), 'critic': (48,)}, 'obs_groups': {'policy': ['policy'], 'critic': ['critic']}, 'num_actions': 12, 'actor_hidden_dims': [128, 128, 128], 'critic_hidden_dims': [128, 128, 128], 'activation': 'elu', 'init_noise_std': 1.0, 'noise_std_type': 'scalar'}
+FAILED: new_api_policy_critic_tuple AttributeError 'tuple' object has no attribute 'shape'
+
+------------------------------------------------------------
+TRY: new_api_policy_only_int
+kwargs: {'obs': {'policy': 48}, 'obs_groups': {'policy': ['policy'], 'critic': ['policy']}, 'num_actions': 12, 'actor_hidden_dims': [128, 128, 128], 'critic_hidden_dims': [128, 128, 128], 'activation': 'elu', 'init_noise_std': 1.0, 'noise_std_type': 'scalar'}
+FAILED: new_api_policy_only_int AttributeError 'int' object has no attribute 'shape'
+
+------------------------------------------------------------
+TRY: new_api_policy_only_tuple
+kwargs: {'obs': {'policy': (48,)}, 'obs_groups': {'policy': ['policy'], 'critic': ['policy']}, 'num_actions': 12, 'actor_hidden_dims': [128, 128, 128], 'critic_hidden_dims': [128, 128, 128], 'activation': 'elu', 'init_noise_std': 1.0, 'noise_std_type': 'scalar'}
+FAILED: new_api_policy_only_tuple AttributeError 'tuple' object has no attribute 'shape'
+
+------------------------------------------------------------
+TRY: old_api_keyword
+kwargs: {'num_actor_obs': 48, 'num_critic_obs': 48, 'num_actions': 12, 'actor_hidden_dims': [128, 128, 128], 'critic_hidden_dims': [128, 128, 128], 'activation': 'elu', 'init_noise_std': 1.0, 'noise_std_type': 'scalar'}
+FAILED: old_api_keyword TypeError ActorCritic.__init__() missing 2 required positional arguments: 'obs' and 'obs_groups'
+Traceback (most recent call last):
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 160, in <module>
+    main()
+  File "/isaac-sim/workplace/HiSAF/hisaf/scripts/hisaf/probe_rslrl_locomotion_loader.py", line 156, in main
+    raise RuntimeError("All ActorCritic construction attempts failed.")
+RuntimeError: All ActorCritic construction attempts failed.
