@@ -15,3 +15,19 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .isaac/
+
+# 实验记录与本地大件(2026-09-16): 只发布代码与 release/ 下指定的两个权重
+tmp/
+tools/
+checkpoints/
+preserved_checkpoints/
+deploy/
+third_party/
+*.egg-info/
+*.npz
+*.csv
+*.json
+*.png
+*.pdf
+*.log
+PROJECT_TREE_*.txt

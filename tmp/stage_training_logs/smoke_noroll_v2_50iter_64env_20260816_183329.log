@@ -1,237 +1,0 @@
-[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
-[INFO][AppLauncher]: Using device: cuda:0
-[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
-[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceVelHistoryDangerActiveStableEnvCfg
-[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
-[HiSAF] max_iterations override: 50 rollouts: 32 => trainer.timesteps: 1600
-[HiSAF] HISAF_ITER_ROLLOUTS=32
-[HiSAF] env.reward_profile=basic_abs
-[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
-Exact experiment name requested from command line: 2026-08-16_18-33-33_ppo_torch
-[HiSAF] HISAF_EXPERIMENT_SUFFIX=smoke_noroll_v2
-[2026-08-16 18:33:33,455][__main__][WARNING] - IO descriptors are only supported for manager based RL environments. No IO descriptors will be exported.
-
-[36m======================================================================================[0m
-[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-08-16_18-33-33.log[0m
-[36m======================================================================================[0m
-
-[33m18:33:33 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
-[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
-[38;20m[skrl:INFO] Seed: 42[0m
-[INFO]: Base environment:
-	Environment device    : cuda:0
-	Environment seed      : 42
-	Physics step-size     : 0.005
-	Rendering step-size   : 0.02
-	Environment step-size : 0.02
-[INFO]: Time taken for scene creation : 4.001948 seconds
-[INFO]: Scene manager:  <class InteractiveScene>
-	Number of environments: 64
-	Environment spacing   : 6.0
-	Source prim name      : /World/envs/env_0
-	Global prim paths     : ['/World/ground']
-	Replicate physics     : True
-[INFO]: Starting the simulation. This may take a few seconds. Please wait...
-[INFO]: Time taken for simulation start : 0.912440 seconds
-[INFO]: Completed setting up the environment...
-[HiSAF][LOCO_BRIDGE] Official JointPositionAction bridge initialized
-  joint_names: ['FL_hip_joint', 'FR_hip_joint', 'RL_hip_joint', 'RR_hip_joint', 'FL_thigh_joint', 'FR_thigh_joint', 'RL_thigh_joint', 'RR_thigh_joint', 'FL_calf_joint', 'FR_calf_joint', 'RL_calf_joint', 'RR_calf_joint']
-  joint_ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-  action_dim: 12
-  scale: 0.25
-  preserve_order: False
-  clip: None
-[HiSAF] Loaded Go2 locomotion JIT policy: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_2ms_selfcol_norm_20260809/exported/policy.pt
-[HiSAF] locomotion adapter loaded: mode=official_jit, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_2ms_selfcol_norm_20260809/exported/policy.pt
-[HiSAF] Installed Transformer Runner model patch
-==================================================
-Shared model (roles): ['policy', 'value']
-==================================================
-
-class SharedModel(GaussianMixin,DeterministicMixin, Model):
-    def __init__(self, observation_space, action_space, device):
-        Model.__init__(self, observation_space, action_space, device)
-        GaussianMixin.__init__(
-            self,
-            clip_actions=True,
-            clip_log_std=True,
-            min_log_std=-20.0,
-            max_log_std=2.0,
-            reduction="sum",
-            role="policy",
-        )
-        DeterministicMixin.__init__(self, clip_actions=False, role="value")
-
-        self.net_container = nn.Sequential(
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=128),
-            nn.ELU(),
-        )
-        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
-        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
-        self.value_layer = nn.LazyLinear(out_features=1)
-
-    def act(self, inputs, role):
-        if role == "policy":
-            return GaussianMixin.act(self, inputs, role)
-        elif role == "value":
-            return DeterministicMixin.act(self, inputs, role)
-    
-    def compute(self, inputs, role=""):
-        if role == "policy":
-            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-            net = self.net_container(states)
-            self._shared_output = net
-            output = self.policy_layer(net)
-            return output, self.log_std_parameter, {}
-        elif role == "value":
-            if self._shared_output is None:
-                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-                net = self.net_container(states)
-                shared_output = net
-            else:
-                shared_output = self._shared_output
-            self._shared_output = None
-            output = self.value_layer(shared_output)
-            return output, {}
-    
---------------------------------------------------
-[HiSAF] skrl generated model keys: ['agent']
-[HiSAF][ConfigurablePredictiveLSTM] Model initialized: obs_dim_expected=12326 history_len=12 future_steps=0 use_velocity_token=True velocity_fusion=add use_time_embedding=True use_future_rollout=False use_transformer_decoder=True use_goal_cross_attn_decoder=True d_model=128
-[HiSAF] HISAF_MODEL_TYPE=configurable
-[HiSAF] Model class=HiSAFConfigurablePredictiveLSTMSharedModel
-[HiSAF] Using HiSAF registry model for nested agent policy/value
-HiSAFConfigurablePredictiveLSTMSharedModel(
-  (frame_encoder): MLPFrameEncoder(
-    (net): Sequential(
-      (0): Linear(in_features=1024, out_features=128, bias=True)
-      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (2): ELU(alpha=1.0)
-      (3): Linear(in_features=128, out_features=128, bias=True)
-      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (5): ELU(alpha=1.0)
-    )
-  )
-  (velocity_encoder): Sequential(
-    (0): Linear(in_features=3, out_features=64, bias=True)
-    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=64, out_features=128, bias=True)
-    (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (5): ELU(alpha=1.0)
-  )
-  (goal_encoder): Sequential(
-    (0): Linear(in_features=2, out_features=64, bias=True)
-    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=64, out_features=64, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (bev_input_proj): Sequential(
-    (0): Linear(in_features=128, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-  )
-  (goal_query_proj): Sequential(
-    (0): Linear(in_features=64, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-  )
-  (history_lstm): LSTM(128, 128, batch_first=True)
-  (future_input_proj): Sequential(
-    (0): Linear(in_features=384, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): GELU(approximate='none')
-  )
-  (future_cell): LSTMCell(128, 128)
-  (future_frame_head): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=256, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=256, out_features=1024, bias=True)
-  )
-  (current_obs_state_proj): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=128, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=128, out_features=128, bias=True)
-  )
-  (future_rollout_state_proj): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=128, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=128, out_features=128, bias=True)
-  )
-  (decision_decoder): TransformerDecoder(
-    (layers): ModuleList(
-      (0): TransformerDecoderLayer(
-        (self_attn): MultiheadAttention(
-          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
-        )
-        (multihead_attn): MultiheadAttention(
-          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
-        )
-        (linear1): Linear(in_features=128, out_features=256, bias=True)
-        (dropout): Dropout(p=0.0, inplace=False)
-        (linear2): Linear(in_features=256, out_features=128, bias=True)
-        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (dropout1): Dropout(p=0.0, inplace=False)
-        (dropout2): Dropout(p=0.0, inplace=False)
-        (dropout3): Dropout(p=0.0, inplace=False)
-      )
-    )
-  )
-  (decision_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-  (post): Sequential(
-    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=192, out_features=192, bias=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=192, out_features=192, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (policy_layer): Linear(in_features=192, out_features=9, bias=True)
-  (value_layer): Linear(in_features=192, out_features=1, bias=True)
-)
-[HiSAF] Installed skrl Memory.add_samples None debug patch
-  0%|          | 0/1600 [00:00<?, ?it/s]  0%|          | 1/1600 [00:00<05:45,  4.63it/s]  0%|          | 4/1600 [00:00<01:50, 14.43it/s]  1%|          | 9/1600 [00:00<00:59, 26.66it/s]  1%|          | 14/1600 [00:00<00:46, 33.88it/s]  1%|          | 19/1600 [00:00<00:40, 38.68it/s]  2%|▏         | 24/1600 [00:00<00:37, 41.94it/s]  2%|▏         | 29/1600 [00:00<00:36, 42.98it/s]  2%|▏         | 34/1600 [00:01<00:54, 28.89it/s]  2%|▏         | 39/1600 [00:01<00:48, 32.34it/s]  3%|▎         | 44/1600 [00:01<00:43, 35.54it/s]  3%|▎         | 49/1600 [00:01<00:40, 38.50it/s]  3%|▎         | 54/1600 [00:01<00:39, 38.84it/s]  4%|▎         | 59/1600 [00:01<00:37, 40.85it/s]  4%|▍         | 64/1600 [00:01<00:45, 33.44it/s]  4%|▍         | 69/1600 [00:02<00:41, 36.55it/s]  5%|▍         | 74/1600 [00:02<00:39, 38.39it/s]  5%|▍         | 79/1600 [00:02<00:37, 40.90it/s]  5%|▌         | 84/1600 [00:02<00:36, 41.13it/s]  6%|▌         | 89/1600 [00:02<00:37, 39.84it/s]  6%|▌         | 94/1600 [00:02<00:35, 42.01it/s]  6%|▌         | 99/1600 [00:02<00:44, 33.92it/s]  6%|▋         | 104/1600 [00:02<00:40, 36.50it/s]  7%|▋         | 109/1600 [00:03<00:37, 39.25it/s]  7%|▋         | 114/1600 [00:03<00:35, 41.40it/s]  7%|▋         | 119/1600 [00:03<00:34, 42.87it/s]  8%|▊         | 124/1600 [00:03<00:33, 43.95it/s]  8%|▊         | 129/1600 [00:03<00:44, 33.23it/s]  8%|▊         | 134/1600 [00:03<00:41, 35.36it/s]  9%|▊         | 139/1600 [00:03<00:38, 38.15it/s]  9%|▉         | 144/1600 [00:03<00:37, 38.86it/s]  9%|▉         | 149/1600 [00:04<00:35, 40.96it/s] 10%|▉         | 154/1600 [00:04<00:34, 42.44it/s] 10%|▉         | 159/1600 [00:04<00:32, 44.04it/s] 10%|█         | 164/1600 [00:04<00:41, 34.98it/s] 11%|█         | 169/1600 [00:04<00:37, 37.84it/s] 11%|█         | 174/1600 [00:04<00:35, 40.46it/s] 11%|█         | 179/1600 [00:04<00:33, 42.37it/s] 12%|█▏        | 184/1600 [00:04<00:32, 43.56it/s] 12%|█▏        | 189/1600 [00:04<00:31, 44.81it/s] 12%|█▏        | 194/1600 [00:05<00:40, 34.96it/s] 12%|█▏        | 199/1600 [00:05<00:37, 37.60it/s] 13%|█▎        | 204/1600 [00:05<00:35, 39.19it/s] 13%|█▎        | 209/1600 [00:05<00:33, 40.96it/s] 13%|█▎        | 214/1600 [00:05<00:32, 42.79it/s] 14%|█▎        | 219/1600 [00:05<00:32, 42.23it/s] 14%|█▍        | 224/1600 [00:05<00:40, 33.74it/s] 14%|█▍        | 229/1600 [00:06<00:37, 36.77it/s] 15%|█▍        | 234/1600 [00:06<00:34, 39.20it/s] 15%|█▍        | 239/1600 [00:06<00:34, 39.38it/s] 15%|█▌        | 244/1600 [00:06<00:32, 41.74it/s] 16%|█▌        | 249/1600 [00:06<00:30, 43.58it/s] 16%|█▌        | 254/1600 [00:06<00:30, 44.50it/s] 16%|█▌        | 259/1600 [00:06<00:38, 34.76it/s] 16%|█▋        | 264/1600 [00:06<00:36, 36.95it/s] 17%|█▋        | 269/1600 [00:07<00:34, 38.23it/s] 17%|█▋        | 274/1600 [00:07<00:34, 38.94it/s] 17%|█▋        | 279/1600 [00:07<00:33, 40.00it/s] 18%|█▊        | 284/1600 [00:07<00:32, 40.70it/s] 18%|█▊        | 289/1600 [00:07<00:39, 33.02it/s] 18%|█▊        | 294/1600 [00:07<00:35, 36.28it/s] 19%|█▊        | 299/1600 [00:07<00:33, 39.19it/s] 19%|█▉        | 304/1600 [00:07<00:31, 41.07it/s] 19%|█▉        | 309/1600 [00:08<00:30, 42.38it/s] 20%|█▉        | 314/1600 [00:08<00:29, 43.90it/s] 20%|█▉        | 319/1600 [00:08<00:28, 44.76it/s] 20%|██        | 324/1600 [00:08<00:36, 34.64it/s] 21%|██        | 329/1600 [00:08<00:33, 37.43it/s] 21%|██        | 334/1600 [00:08<00:31, 39.88it/s] 21%|██        | 339/1600 [00:08<00:30, 41.31it/s] 22%|██▏       | 344/1600 [00:08<00:29, 42.91it/s] 22%|██▏       | 349/1600 [00:09<00:28, 44.30it/s] 22%|██▏       | 354/1600 [00:09<00:35, 34.98it/s] 22%|██▏       | 359/1600 [00:09<00:32, 38.05it/s] 23%|██▎       | 364/1600 [00:09<00:31, 39.47it/s] 23%|██▎       | 369/1600 [00:09<00:29, 41.69it/s] 23%|██▎       | 374/1600 [00:09<00:28, 42.58it/s] 24%|██▎       | 379/1600 [00:09<00:28, 42.20it/s] 24%|██▍       | 384/1600 [00:10<00:35, 33.93it/s] 24%|██▍       | 389/1600 [00:10<00:32, 37.02it/s] 25%|██▍       | 394/1600 [00:10<00:30, 39.81it/s] 25%|██▍       | 399/1600 [00:10<00:28, 41.87it/s] 25%|██▌       | 404/1600 [00:10<00:27, 43.47it/s] 26%|██▌       | 409/1600 [00:10<00:26, 44.80it/s] 26%|██▌       | 414/1600 [00:10<00:25, 45.73it/s] 26%|██▌       | 419/1600 [00:10<00:33, 35.66it/s] 26%|██▋       | 424/1600 [00:10<00:30, 38.07it/s] 27%|██▋       | 429/1600 [00:11<00:29, 39.57it/s] 27%|██▋       | 434/1600 [00:11<00:27, 41.66it/s] 27%|██▋       | 439/1600 [00:11<00:26, 43.12it/s] 28%|██▊       | 444/1600 [00:11<00:27, 42.80it/s] 28%|██▊       | 449/1600 [00:11<00:34, 33.48it/s] 28%|██▊       | 454/1600 [00:11<00:31, 36.48it/s] 29%|██▊       | 459/1600 [00:11<00:28, 39.43it/s] 29%|██▉       | 464/1600 [00:11<00:27, 41.61it/s] 29%|██▉       | 469/1600 [00:12<00:26, 42.48it/s] 30%|██▉       | 474/1600 [00:12<00:25, 43.46it/s] 30%|██▉       | 479/1600 [00:12<00:25, 43.28it/s] 30%|███       | 484/1600 [00:12<00:33, 32.99it/s] 31%|███       | 489/1600 [00:12<00:30, 36.29it/s] 31%|███       | 494/1600 [00:12<00:28, 39.13it/s] 31%|███       | 499/1600 [00:12<00:26, 40.87it/s] 32%|███▏      | 504/1600 [00:12<00:26, 41.50it/s] 32%|███▏      | 509/1600 [00:13<00:25, 43.27it/s] 32%|███▏      | 514/1600 [00:13<00:32, 32.96it/s] 32%|███▏      | 518/1600 [00:13<00:31, 34.30it/s] 33%|███▎      | 523/1600 [00:13<00:29, 36.73it/s] 33%|███▎      | 528/1600 [00:13<00:27, 39.05it/s] 33%|███▎      | 533/1600 [00:13<00:27, 38.82it/s] 34%|███▎      | 538/1600 [00:13<00:26, 40.53it/s] 34%|███▍      | 543/1600 [00:14<00:25, 40.86it/s] 34%|███▍      | 548/1600 [00:14<00:32, 32.74it/s] 35%|███▍      | 553/1600 [00:14<00:29, 35.54it/s] 35%|███▍      | 558/1600 [00:14<00:27, 37.33it/s] 35%|███▌      | 563/1600 [00:14<00:26, 39.84it/s] 36%|███▌      | 568/1600 [00:14<00:25, 41.18it/s] 36%|███▌      | 573/1600 [00:14<00:25, 40.74it/s] 36%|███▌      | 578/1600 [00:15<00:30, 33.29it/s] 36%|███▋      | 583/1600 [00:15<00:28, 35.34it/s] 37%|███▋      | 588/1600 [00:15<00:27, 37.45it/s] 37%|███▋      | 593/1600 [00:15<00:26, 38.60it/s] 37%|███▋      | 598/1600 [00:15<00:26, 37.27it/s] 38%|███▊      | 602/1600 [00:15<00:26, 37.67it/s] 38%|███▊      | 607/1600 [00:15<00:25, 38.77it/s] 38%|███▊      | 611/1600 [00:15<00:31, 31.14it/s] 38%|███▊      | 615/1600 [00:16<00:29, 32.84it/s] 39%|███▉      | 620/1600 [00:16<00:27, 35.15it/s] 39%|███▉      | 625/1600 [00:16<00:25, 37.60it/s] 39%|███▉      | 629/1600 [00:16<00:25, 38.20it/s] 40%|███▉      | 634/1600 [00:16<00:24, 39.79it/s] 40%|███▉      | 639/1600 [00:16<00:23, 41.01it/s] 40%|████      | 644/1600 [00:16<00:29, 32.01it/s] 41%|████      | 649/1600 [00:16<00:27, 35.15it/s] 41%|████      | 654/1600 [00:17<00:25, 37.63it/s] 41%|████      | 659/1600 [00:17<00:24, 38.72it/s] 42%|████▏     | 664/1600 [00:17<00:24, 38.78it/s] 42%|████▏     | 669/1600 [00:17<00:22, 41.14it/s] 42%|████▏     | 674/1600 [00:17<00:28, 33.03it/s] 42%|████▏     | 679/1600 [00:17<00:26, 34.94it/s] 43%|████▎     | 683/1600 [00:17<00:25, 35.35it/s] 43%|████▎     | 688/1600 [00:17<00:23, 38.21it/s] 43%|████▎     | 693/1600 [00:18<00:22, 40.24it/s] 44%|████▎     | 698/1600 [00:18<00:21, 42.39it/s] 44%|████▍     | 703/1600 [00:18<00:20, 43.57it/s] 44%|████▍     | 708/1600 [00:18<00:26, 34.18it/s] 44%|████▍     | 712/1600 [00:18<00:25, 35.14it/s] 45%|████▍     | 717/1600 [00:18<00:23, 36.93it/s] 45%|████▌     | 722/1600 [00:18<00:22, 38.86it/s] 45%|████▌     | 727/1600 [00:18<00:22, 39.58it/s] 46%|████▌     | 732/1600 [00:19<00:21, 41.12it/s] 46%|████▌     | 737/1600 [00:19<00:26, 32.95it/s] 46%|████▋     | 741/1600 [00:19<00:25, 34.16it/s] 47%|████▋     | 746/1600 [00:19<00:23, 36.70it/s] 47%|████▋     | 751/1600 [00:19<00:22, 38.03it/s] 47%|████▋     | 756/1600 [00:19<00:21, 39.63it/s] 48%|████▊     | 761/1600 [00:19<00:20, 40.34it/s] 48%|████▊     | 766/1600 [00:20<00:19, 42.29it/s] 48%|████▊     | 771/1600 [00:20<00:24, 34.05it/s] 48%|████▊     | 776/1600 [00:20<00:22, 35.92it/s] 49%|████▉     | 780/1600 [00:20<00:22, 36.42it/s] 49%|████▉     | 784/1600 [00:20<00:21, 37.14it/s] 49%|████▉     | 788/1600 [00:20<00:22, 36.62it/s] 50%|████▉     | 793/1600 [00:20<00:21, 38.11it/s] 50%|████▉     | 798/1600 [00:20<00:20, 39.09it/s] 50%|█████     | 802/1600 [00:21<00:25, 31.15it/s] 50%|█████     | 806/1600 [00:21<00:24, 33.00it/s] 51%|█████     | 811/1600 [00:21<00:21, 36.08it/s] 51%|█████     | 815/1600 [00:21<00:21, 36.79it/s] 51%|█████▏    | 820/1600 [00:21<00:20, 38.52it/s] 52%|█████▏    | 825/1600 [00:21<00:19, 39.38it/s] 52%|█████▏    | 830/1600 [00:21<00:19, 39.91it/s] 52%|█████▏    | 835/1600 [00:21<00:23, 32.74it/s] 52%|█████▎    | 840/1600 [00:22<00:21, 36.03it/s] 53%|█████▎    | 845/1600 [00:22<00:20, 37.56it/s] 53%|█████▎    | 850/1600 [00:22<00:19, 38.54it/s] 53%|█████▎    | 855/1600 [00:22<00:19, 38.79it/s] 54%|█████▍    | 860/1600 [00:22<00:18, 41.10it/s] 54%|█████▍    | 865/1600 [00:22<00:22, 32.40it/s] 54%|█████▍    | 870/1600 [00:22<00:20, 35.17it/s] 55%|█████▍    | 875/1600 [00:23<00:19, 37.03it/s] 55%|█████▍    | 879/1600 [00:23<00:19, 37.39it/s] 55%|█████▌    | 883/1600 [00:23<00:18, 37.82it/s] 56%|█████▌    | 888/1600 [00:23<00:17, 40.48it/s] 56%|█████▌    | 893/1600 [00:23<00:17, 39.97it/s] 56%|█████▌    | 898/1600 [00:23<00:21, 32.36it/s] 56%|█████▋    | 902/1600 [00:23<00:20, 33.66it/s] 57%|█████▋    | 907/1600 [00:23<00:19, 35.62it/s] 57%|█████▋    | 912/1600 [00:24<00:18, 38.07it/s] 57%|█████▋    | 917/1600 [00:24<00:17, 39.17it/s] 58%|█████▊    | 922/1600 [00:24<00:16, 40.04it/s] 58%|█████▊    | 927/1600 [00:24<00:16, 42.01it/s] 58%|█████▊    | 932/1600 [00:24<00:20, 31.88it/s] 59%|█████▊    | 937/1600 [00:24<00:18, 34.91it/s] 59%|█████▉    | 942/1600 [00:24<00:17, 37.42it/s] 59%|█████▉    | 947/1600 [00:24<00:16, 38.63it/s] 60%|█████▉    | 952/1600 [00:25<00:16, 39.29it/s] 60%|█████▉    | 957/1600 [00:25<00:15, 40.83it/s] 60%|██████    | 962/1600 [00:25<00:19, 33.07it/s] 60%|██████    | 967/1600 [00:25<00:17, 35.90it/s] 61%|██████    | 972/1600 [00:25<00:16, 38.54it/s] 61%|██████    | 977/1600 [00:25<00:15, 40.20it/s] 61%|██████▏   | 982/1600 [00:25<00:14, 41.33it/s] 62%|██████▏   | 987/1600 [00:25<00:15, 40.18it/s] 62%|██████▏   | 992/1600 [00:26<00:19, 31.80it/s] 62%|██████▏   | 996/1600 [00:26<00:18, 33.19it/s] 63%|██████▎   | 1001/1600 [00:26<00:16, 36.54it/s] 63%|██████▎   | 1006/1600 [00:26<00:15, 38.67it/s] 63%|██████▎   | 1011/1600 [00:26<00:14, 40.36it/s] 64%|██████▎   | 1016/1600 [00:26<00:14, 40.96it/s] 64%|██████▍   | 1021/1600 [00:26<00:14, 40.71it/s] 64%|██████▍   | 1026/1600 [00:27<00:18, 31.64it/s] 64%|██████▍   | 1031/1600 [00:27<00:16, 34.39it/s] 65%|██████▍   | 1035/1600 [00:27<00:16, 34.50it/s] 65%|██████▌   | 1040/1600 [00:27<00:15, 37.23it/s] 65%|██████▌   | 1044/1600 [00:27<00:15, 36.36it/s] 66%|██████▌   | 1049/1600 [00:27<00:14, 39.16it/s] 66%|██████▌   | 1054/1600 [00:27<00:14, 38.63it/s] 66%|██████▌   | 1058/1600 [00:28<00:17, 30.29it/s] 66%|██████▋   | 1063/1600 [00:28<00:16, 33.23it/s] 67%|██████▋   | 1068/1600 [00:28<00:14, 35.71it/s] 67%|██████▋   | 1073/1600 [00:28<00:14, 37.40it/s] 67%|██████▋   | 1078/1600 [00:28<00:13, 38.89it/s] 68%|██████▊   | 1083/1600 [00:28<00:13, 39.77it/s] 68%|██████▊   | 1088/1600 [00:28<00:16, 31.77it/s] 68%|██████▊   | 1093/1600 [00:28<00:14, 34.74it/s] 69%|██████▊   | 1097/1600 [00:29<00:14, 35.71it/s] 69%|██████▉   | 1102/1600 [00:29<00:13, 37.85it/s] 69%|██████▉   | 1107/1600 [00:29<00:12, 39.73it/s] 70%|██████▉   | 1112/1600 [00:29<00:11, 40.79it/s] 70%|██████▉   | 1117/1600 [00:29<00:11, 42.45it/s] 70%|███████   | 1122/1600 [00:29<00:14, 33.48it/s] 70%|███████   | 1127/1600 [00:29<00:13, 35.09it/s] 71%|███████   | 1131/1600 [00:29<00:13, 35.83it/s] 71%|███████   | 1136/1600 [00:30<00:12, 38.32it/s] 71%|███████▏  | 1141/1600 [00:30<00:11, 38.67it/s] 72%|███████▏  | 1146/1600 [00:30<00:11, 40.34it/s] 72%|███████▏  | 1151/1600 [00:30<00:10, 42.05it/s] 72%|███████▏  | 1156/1600 [00:30<00:13, 33.32it/s] 73%|███████▎  | 1161/1600 [00:30<00:12, 35.18it/s] 73%|███████▎  | 1166/1600 [00:30<00:11, 38.21it/s] 73%|███████▎  | 1171/1600 [00:31<00:10, 39.64it/s] 74%|███████▎  | 1176/1600 [00:31<00:10, 39.52it/s] 74%|███████▍  | 1181/1600 [00:31<00:10, 39.28it/s] 74%|███████▍  | 1186/1600 [00:31<00:12, 32.34it/s] 74%|███████▍  | 1191/1600 [00:31<00:11, 35.79it/s] 75%|███████▍  | 1196/1600 [00:31<00:10, 37.92it/s] 75%|███████▌  | 1201/1600 [00:31<00:09, 40.41it/s] 75%|███████▌  | 1206/1600 [00:31<00:09, 40.80it/s] 76%|███████▌  | 1211/1600 [00:32<00:09, 41.04it/s] 76%|███████▌  | 1216/1600 [00:32<00:11, 32.92it/s] 76%|███████▋  | 1221/1600 [00:32<00:10, 36.25it/s] 77%|███████▋  | 1226/1600 [00:32<00:09, 37.94it/s] 77%|███████▋  | 1231/1600 [00:32<00:09, 39.75it/s] 77%|███████▋  | 1236/1600 [00:32<00:09, 39.72it/s] 78%|███████▊  | 1241/1600 [00:32<00:09, 39.82it/s] 78%|███████▊  | 1246/1600 [00:32<00:08, 40.90it/s] 78%|███████▊  | 1251/1600 [00:33<00:10, 32.79it/s] 78%|███████▊  | 1256/1600 [00:33<00:09, 34.52it/s] 79%|███████▉  | 1261/1600 [00:33<00:09, 36.33it/s] 79%|███████▉  | 1265/1600 [00:33<00:09, 36.61it/s] 79%|███████▉  | 1270/1600 [00:33<00:08, 38.22it/s] 80%|███████▉  | 1275/1600 [00:33<00:08, 39.76it/s] 80%|████████  | 1280/1600 [00:34<00:09, 32.75it/s] 80%|████████  | 1284/1600 [00:34<00:09, 33.87it/s] 81%|████████  | 1289/1600 [00:34<00:08, 36.32it/s] 81%|████████  | 1294/1600 [00:34<00:07, 38.47it/s] 81%|████████  | 1299/1600 [00:34<00:07, 40.05it/s] 82%|████████▏ | 1304/1600 [00:34<00:07, 39.12it/s] 82%|████████▏ | 1309/1600 [00:34<00:07, 39.94it/s] 82%|████████▏ | 1314/1600 [00:34<00:08, 32.13it/s] 82%|████████▏ | 1318/1600 [00:35<00:08, 33.65it/s] 83%|████████▎ | 1323/1600 [00:35<00:07, 37.18it/s] 83%|████████▎ | 1328/1600 [00:35<00:06, 38.94it/s] 83%|████████▎ | 1333/1600 [00:35<00:06, 41.21it/s] 84%|████████▎ | 1338/1600 [00:35<00:06, 41.60it/s] 84%|████████▍ | 1343/1600 [00:35<00:06, 41.98it/s] 84%|████████▍ | 1348/1600 [00:35<00:07, 32.59it/s] 84%|████████▍ | 1352/1600 [00:35<00:07, 33.91it/s] 85%|████████▍ | 1357/1600 [00:36<00:06, 36.17it/s] 85%|████████▌ | 1362/1600 [00:36<00:06, 38.27it/s] 85%|████████▌ | 1367/1600 [00:36<00:05, 39.76it/s] 86%|████████▌ | 1372/1600 [00:36<00:05, 40.75it/s] 86%|████████▌ | 1377/1600 [00:36<00:06, 33.27it/s] 86%|████████▋ | 1382/1600 [00:36<00:06, 35.98it/s] 87%|████████▋ | 1386/1600 [00:36<00:05, 36.88it/s] 87%|████████▋ | 1391/1600 [00:36<00:05, 39.53it/s] 87%|████████▋ | 1396/1600 [00:37<00:05, 40.48it/s] 88%|████████▊ | 1401/1600 [00:37<00:04, 41.11it/s] 88%|████████▊ | 1406/1600 [00:37<00:04, 43.09it/s] 88%|████████▊ | 1411/1600 [00:37<00:05, 33.77it/s] 88%|████████▊ | 1416/1600 [00:37<00:04, 37.01it/s] 89%|████████▉ | 1421/1600 [00:37<00:04, 37.89it/s] 89%|████████▉ | 1426/1600 [00:37<00:04, 39.65it/s] 89%|████████▉ | 1431/1600 [00:37<00:04, 39.72it/s] 90%|████████▉ | 1436/1600 [00:38<00:03, 41.44it/s] 90%|█████████ | 1441/1600 [00:38<00:04, 32.50it/s] 90%|█████████ | 1446/1600 [00:38<00:04, 35.04it/s] 91%|█████████ | 1450/1600 [00:38<00:04, 35.95it/s] 91%|█████████ | 1454/1600 [00:38<00:04, 36.43it/s] 91%|█████████ | 1459/1600 [00:38<00:03, 38.50it/s] 91%|█████████▏| 1463/1600 [00:38<00:03, 38.62it/s] 92%|█████████▏| 1468/1600 [00:38<00:03, 39.91it/s] 92%|█████████▏| 1473/1600 [00:39<00:03, 32.37it/s] 92%|█████████▏| 1478/1600 [00:39<00:03, 35.52it/s] 93%|█████████▎| 1483/1600 [00:39<00:03, 37.87it/s] 93%|█████████▎| 1488/1600 [00:39<00:02, 38.17it/s] 93%|█████████▎| 1493/1600 [00:39<00:02, 39.83it/s] 94%|█████████▎| 1498/1600 [00:39<00:02, 40.53it/s] 94%|█████████▍| 1503/1600 [00:39<00:02, 40.47it/s] 94%|█████████▍| 1508/1600 [00:40<00:02, 33.33it/s] 95%|█████████▍| 1513/1600 [00:40<00:02, 35.93it/s] 95%|█████████▍| 1518/1600 [00:40<00:02, 38.69it/s] 95%|█████████▌| 1523/1600 [00:40<00:01, 40.12it/s] 96%|█████████▌| 1528/1600 [00:40<00:01, 40.91it/s] 96%|█████████▌| 1533/1600 [00:40<00:01, 42.83it/s] 96%|█████████▌| 1538/1600 [00:40<00:01, 33.91it/s] 96%|█████████▋| 1543/1600 [00:40<00:01, 35.83it/s] 97%|█████████▋| 1548/1600 [00:41<00:01, 38.26it/s] 97%|█████████▋| 1553/1600 [00:41<00:01, 38.76it/s] 97%|█████████▋| 1558/1600 [00:41<00:01, 39.27it/s] 98%|█████████▊| 1563/1600 [00:41<00:00, 40.40it/s] 98%|█████████▊| 1568/1600 [00:41<00:00, 32.76it/s] 98%|█████████▊| 1573/1600 [00:41<00:00, 35.71it/s] 99%|█████████▊| 1578/1600 [00:41<00:00, 38.52it/s] 99%|█████████▉| 1583/1600 [00:42<00:00, 40.42it/s] 99%|█████████▉| 1588/1600 [00:42<00:00, 40.90it/s]100%|█████████▉| 1593/1600 [00:42<00:00, 41.60it/s]100%|█████████▉| 1598/1600 [00:42<00:00, 41.93it/s]100%|██████████| 1600/1600 [00:42<00:00, 37.64it/s]
-Training time: 43.52 seconds
-Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
-[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260816_183329.log
-2026-08-16T10:33:29Z [65ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
-2026-08-16T10:33:30Z [284ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
-2026-08-16T10:33:30Z [407ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
-2026-08-16T10:33:30Z [413ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
-2026-08-16T10:33:32Z [2,434ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-2026-08-16T10:33:32Z [2,434ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-
-|---------------------------------------------------------------------------------------------|
-| Driver Version: 550.107.02    | Graphics API: Vulkan
-|=============================================================================================|
-| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
-|     |                                  |        |     |            | Device-ID | UUID       |
-|     |                                  |        |     |            | Bus-ID    |            |
-|---------------------------------------------------------------------------------------------|
-| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
-|     |                                  |        |     |            | 2204      | afcb5f3e.. |
-|     |                                  |        |     |            | 1         |            |
-|---------------------------------------------------------------------------------------------|
-| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
-|     |                                  |        |     |            | 4680      | 86808046.. |
-|     |                                  |        |     |            | 0         |            |
-|=============================================================================================|
-| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-136-generic
-| Processor: 12th Gen Intel(R) Core(TM) i7-12700
-| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
-| Available Cores:  20 
-|---------------------------------------------------------------------------------------------|
-| Total Memory (MB): 39850 | Free Memory: 34807
-| Total Page/Swap (MB): 2047 | Free Page/Swap: 2047
-|---------------------------------------------------------------------------------------------|
-2026-08-16T10:33:32Z [2,530ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.

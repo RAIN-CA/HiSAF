@@ -1,3 +1,0 @@
-label,num_scenarios,mean_success_across_scenarios,mean_collision_across_scenarios,mean_out_of_road_across_scenarios,mean_fall_across_scenarios,mean_reward_across_scenarios
-final8000,2,0.6250051078485145,0.35225824843582215,0.016141396499254113,0.006553171847408758,2.672327932231128
-stageB_flexible_x4,2,0.6865467229966586,0.11942387705811519,0.18891349125853787,0.0055784780224054226,2.8491432335663585

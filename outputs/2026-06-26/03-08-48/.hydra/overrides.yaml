@@ -1,3 +1,0 @@
-- env.force_scenario=3
-- env.dynamic_obstacle_spawn_delay_min_s=0.0
-- env.dynamic_obstacle_spawn_delay_max_s=0.0

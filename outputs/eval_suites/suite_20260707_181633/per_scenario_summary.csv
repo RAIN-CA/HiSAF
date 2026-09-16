@@ -1,3 +1,0 @@
-label,scenario,rounds,success_rate_mean,success_rate_std,collision_rate_mean,collision_rate_std,out_of_road_rate_mean,out_of_road_rate_std,fall_rate_mean,fall_rate_std,timeout_rate_mean,timeout_rate_std,reward_mean,reward_std,done_mean
-final8000,9,1,0.703125,0.0,0.28125,0.0,0.015625,0.0,0.0,0.0,0.0,0.0,2.640365842382113,0.0,64.0
-stageB_flexible_x4,9,1,0.7611940298507462,0.0,0.07462686567164178,0.0,0.16417910447761194,0.0,0.0,0.0,0.0,0.0,2.7064600708087285,0.0,67.0

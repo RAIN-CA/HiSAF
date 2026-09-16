@@ -51,6 +51,8 @@ SCENARIO_DYNAMIC_INTRUDE_STOP = 15
 SCENARIO_DYNAMIC_DIAGONAL_RANDOM = 16
 SCENARIO_DYNAMIC_HEADON_RANDOM = 17
 SCENARIO_DYNAMIC_CURVE_RANDOM = 18
+SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL = 19
+SCENARIO_DYNAMIC_GATED_CROSSING = 20
 
 
 @configclass
@@ -2040,6 +2042,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (sid == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
             | (sid == SCENARIO_DYNAMIC_HEADON_RANDOM)
             | (sid == SCENARIO_DYNAMIC_CURVE_RANDOM)
+            | (sid == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL)
+            | (sid == SCENARIO_DYNAMIC_GATED_CROSSING)
         )
         have_multi = bool(getattr(self, "multi_dynamic_enabled", False)) and hasattr(self, "multi_obstacle_pos_w")
         if have_multi:
@@ -2353,6 +2357,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
             | (self.scenario_ids == SCENARIO_DYNAMIC_HEADON_RANDOM)
             | (self.scenario_ids == SCENARIO_DYNAMIC_CURVE_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_GATED_CROSSING)
         )
         dynamic_stop_penalty = stop_selected.float() * is_dynamic_scenario.float()
         near_goal_for_stop = goal_dist < float(self.cfg.goal_stop_radius)
@@ -3425,6 +3431,40 @@ class Go2AvoidanceEnv(DirectRLEnv):
                     gids = env_ids[sel]
                     self.distractor_pos_w[gids, slot] = pos[sel]
                     self.distractor_active[gids, slot] = True
+        # Scenario 19: deterministic occluder fence (slots 0-2, +y shoulder) replaces random clutter.
+        occ_env = self.scenario_ids[env_ids] == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL
+        if torch.any(occ_env):
+            fence_y = float(os.environ.get("HISAF_OCC_FENCE_Y", "1.35"))
+            fx0 = float(os.environ.get("HISAF_OCC_FENCE_X0", "3.75"))
+            fdx = float(os.environ.get("HISAF_OCC_FENCE_DX", "0.6"))
+            g = env_ids[occ_env]; og = self.scene.env_origins[g]
+            self.distractor_pos_w[g] = og.unsqueeze(1).repeat(1, 6, 1) + torch.tensor([100.0, 100.0, 0.35], device=dev)
+            self.distractor_active[g] = False
+            if fence_y > 0.0:
+                for k in range(3):
+                    p = og.clone()
+                    p[:, 0] += fx0 + fdx * k
+                    p[:, 1] += fence_y
+                    p[:, 2] += float(getattr(self.cfg, "distractor_radius", 0.30)) + 0.05
+                    self.distractor_pos_w[g, k] = p
+                    self.distractor_active[g, k] = True
+        # Scenario 20: two-post static gate at the collision point (timed-commitment probe).
+        gate_env = self.scenario_ids[env_ids] == SCENARIO_DYNAMIC_GATED_CROSSING
+        if torch.any(gate_env):
+            gx = float(os.environ.get("HISAF_GATE_X", "4.0"))
+            gh = float(os.environ.get("HISAF_GATE_HALF", "0.6"))
+            g2 = env_ids[gate_env]; og2 = self.scene.env_origins[g2]
+            self.distractor_pos_w[g2] = og2.unsqueeze(1).repeat(1, 6, 1) + torch.tensor([100.0, 100.0, 0.35], device=dev)
+            self.distractor_active[g2] = False
+            if gh > 0.0:
+                r_post = float(getattr(self.cfg, "distractor_radius", 0.30))
+                for k, sgn in ((0, 1.0), (1, -1.0)):
+                    p = og2.clone()
+                    p[:, 0] += gx
+                    p[:, 1] += sgn * (gh + r_post)
+                    p[:, 2] += r_post + 0.05
+                    self.distractor_pos_w[g2, k] = p
+                    self.distractor_active[g2, k] = True
         if os.environ.get("HISAF_DISTRACTOR_DEBUG", "0") == "1":
             _n_active = int(self.distractor_active[env_ids].sum().item())
             _e0 = env_ids[0]
@@ -3820,7 +3860,7 @@ class Go2AvoidanceEnv(DirectRLEnv):
         # passes exactly through P as it crosses the centre line.
         rand_diag_mask = (scenario_local == SCENARIO_DYNAMIC_DIAGONAL_RANDOM) | (
             scenario_local == SCENARIO_DYNAMIC_RIGHT
-        )
+        ) | (scenario_local == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL) | (scenario_local == SCENARIO_DYNAMIC_GATED_CROSSING)
         if torch.any(rand_diag_mask):
             md = int(rand_diag_mask.sum().item())
             _pi = 3.141592653589793
@@ -3838,6 +3878,10 @@ class Go2AvoidanceEnv(DirectRLEnv):
             # Mirror left/right entry side; x-drift direction also mirrored (paired look).
             side_d = self._mirror_signs(md)
             x_dir = self._mirror_signs(md)
+            # Scenario 19: single-sided (+y) occluded variant of the same collision-point math.
+            occ_sub = scenario_local[rand_diag_mask] == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL
+            if torch.any(occ_sub):
+                side_d = torch.where(occ_sub, torch.ones_like(side_d), side_d)
             speed_d = speed[rand_diag_mask]
             vy = -side_d * speed_d * torch.cos(theta)
             vx = x_dir * speed_d * torch.sin(theta)
@@ -3847,10 +3891,29 @@ class Go2AvoidanceEnv(DirectRLEnv):
             # y-crossing distance is (edge_y - |py|); T = that / |vy|. Then start_x = px - vx*T
             # so the obstacle passes exactly through (px, py).
             edge_y = float(self.cfg.road_width) * 0.5
-            t_center = (edge_y - torch.abs(py)) / torch.clamp(torch.abs(vy), min=1e-3)
-            start_y = side_d * edge_y
+            edge_v = torch.full_like(py, edge_y)
+            if torch.any(occ_sub):   # scn19 spawns OUTSIDE the fence with a short pre-view band
+                edge_v[occ_sub] = float(getattr(self.cfg, "occluded_spawn_y_abs", 2.6))
+            t_center = (edge_v - torch.abs(py)) / torch.clamp(torch.abs(vy), min=1e-3)
+            start_y = side_d * edge_v
             start_x = px - vx * t_center
             start_x = torch.clamp(start_x, min=x_min, max=x_max)
+            # --- protocol T: time-jittered co-arrival (HISAF_TSYNC=1; plain tasks, scn16) ---
+            if os.environ.get("HISAF_TSYNC", "0") == "1":
+                t_r = px / float(os.environ.get("HISAF_TSYNC_ROBOT_V", "2.0"))
+                d_lo = float(os.environ.get("HISAF_TSYNC_DMIN", "-1.0"))
+                d_hi = float(os.environ.get("HISAF_TSYNC_DMAX", "1.0"))
+                delta = torch.rand(md, device=self.device) * (d_hi - d_lo) + d_lo
+                t_obs = torch.clamp(t_r + delta, min=0.3)
+                # cap along the velocity line so the spawn stays in the world band and the
+                # mover still passes exactly through (px, py) at its (possibly capped) t_obs
+                t_y = (3.4 - torch.abs(py)) / torch.clamp(torch.abs(vy), min=1e-3)
+                x_far = torch.where(vx > 0, torch.full_like(px, float(x_min)), torch.full_like(px, float(x_max)))
+                t_x = (px - x_far) / torch.where(vx.abs() < 1e-3, torch.full_like(vx, 1e6), vx)
+                t_x = torch.where(t_x <= 0, torch.full_like(t_x, 1e6), t_x)
+                t_obs = torch.minimum(t_obs, torch.minimum(t_y, t_x))
+                start_x = px - vx * t_obs
+                start_y = py - vy * t_obs
             self.obstacle_pos_w[env_ids[rand_diag_mask], 0] = self.scene.env_origins[env_ids[rand_diag_mask], 0] + start_x
             self.obstacle_pos_w[env_ids[rand_diag_mask], 1] = self.scene.env_origins[env_ids[rand_diag_mask], 1] + start_y
             self.obstacle_vel_w[env_ids[rand_diag_mask], 1] = vy
@@ -3887,6 +3950,18 @@ class Go2AvoidanceEnv(DirectRLEnv):
             start_y = py - vy * t_center
             start_x = torch.clamp(start_x, min=x_min, max=float(self.cfg.goal_x) - 0.3)
             start_y = torch.clamp(start_y, min=-spawn_y_abs, max=spawn_y_abs)
+            # --- protocol T on head-on (HISAF_TSYNC=1): delta shifts the MEETING POINT ---
+            if os.environ.get("HISAF_TSYNC", "0") == "1":
+                t_r = px / float(os.environ.get("HISAF_TSYNC_ROBOT_V", "2.0"))
+                d_lo = float(os.environ.get("HISAF_TSYNC_DMIN", "-1.0"))
+                d_hi = float(os.environ.get("HISAF_TSYNC_DMAX", "1.0"))
+                delta = torch.rand(mh2, device=self.device) * (d_hi - d_lo) + d_lo
+                t_obs = torch.clamp(t_r + delta, min=0.3)
+                t_xcap = (float(self.cfg.goal_x) - 0.3 - px) / torch.clamp(torch.abs(vx), min=1e-3)
+                t_ycap = (spawn_y_abs - torch.abs(py)) / torch.clamp(torch.abs(vy), min=1e-3)
+                t_obs = torch.minimum(t_obs, torch.minimum(t_xcap, t_ycap))
+                start_x = px - vx * t_obs
+                start_y = py - vy * t_obs
             self.obstacle_pos_w[env_ids[headon_vmask], 0] = self.scene.env_origins[env_ids[headon_vmask], 0] + start_x
             self.obstacle_pos_w[env_ids[headon_vmask], 1] = self.scene.env_origins[env_ids[headon_vmask], 1] + start_y
             self.obstacle_vel_w[env_ids[headon_vmask], 0] = vx
@@ -3946,6 +4021,26 @@ class Go2AvoidanceEnv(DirectRLEnv):
             has = has_a | has_b
             first_idx = torch.where(use_b, idx_b, idx_a)
             t_spawn = t_grid[first_idx]
+            # --- protocol T on the arc (HISAF_TSYNC=1): spawn t_obs seconds back along it ---
+            if os.environ.get("HISAF_TSYNC", "0") == "1":
+                t_r = px / float(os.environ.get("HISAF_TSYNC_ROBOT_V", "2.0"))
+                d_lo = float(os.environ.get("HISAF_TSYNC_DMIN", "-1.0"))
+                d_hi = float(os.environ.get("HISAF_TSYNC_DMAX", "1.0"))
+                y_band = float(os.environ.get("HISAF_TSYNC_YMAX", "3.4"))
+                delta = torch.rand(mc, device=self.device) * (d_hi - d_lo) + d_lo
+                t_obs = torch.clamp(t_r + delta, min=0.3)
+                om_f = speed_c * kappa
+                ik_f = 1.0 / kappa
+                ccx_f = px - ik_f * torch.sin(th_p)
+                ccy_f = py + ik_f * torch.cos(th_p)
+                th_g = th_p.unsqueeze(1) - om_f.unsqueeze(1) * t_grid.unsqueeze(0)
+                gx_ = ccx_f.unsqueeze(1) + ik_f.unsqueeze(1) * torch.sin(th_g)
+                gy_ = ccy_f.unsqueeze(1) - ik_f.unsqueeze(1) * torch.cos(th_g)
+                oob = (gx_ < float(x_min)) | (gx_ > float(x_max)) | (gy_.abs() > y_band)
+                oob[:, 0] = False
+                t_cap = torch.where(oob.any(dim=1), t_grid[torch.argmax(oob.to(torch.int8), dim=1)] - 0.05, torch.full_like(t_obs, float(t_grid[-1])))
+                t_spawn = torch.minimum(t_obs, torch.clamp(t_cap, min=0.3))
+                has = torch.ones_like(has)
             omega = speed_c * kappa
             inv_k = 1.0 / kappa
             ccx = px - inv_k * torch.sin(th_p)
@@ -3963,7 +4058,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
             kappa = torch.where(has, kappa, torch.zeros_like(kappa))
             t_used = torch.where(has, t_spawn, t_lin)
             sx = torch.clamp(sx, min=x_min, max=x_max)
-            sy = torch.clamp(sy, min=-edge_y, max=edge_y)
+            _syb = float(os.environ.get("HISAF_TSYNC_YMAX", "3.4")) if os.environ.get("HISAF_TSYNC", "0") == "1" else edge_y
+            sy = torch.clamp(sy, min=-_syb, max=_syb)
             g = env_ids[curve_mask]
             self.obstacle_pos_w[g, 0] = self.scene.env_origins[g, 0] + sx
             self.obstacle_pos_w[g, 1] = self.scene.env_origins[g, 1] + sy
@@ -4022,6 +4118,8 @@ class Go2AvoidanceEnv(DirectRLEnv):
             | (self.scenario_ids == SCENARIO_DYNAMIC_DIAGONAL_RANDOM)
             | (self.scenario_ids == SCENARIO_DYNAMIC_HEADON_RANDOM)
             | (self.scenario_ids == SCENARIO_DYNAMIC_CURVE_RANDOM)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL)
+            | (self.scenario_ids == SCENARIO_DYNAMIC_GATED_CROSSING)
         )
 
         active_dynamic = is_dynamic & self.obstacle_active

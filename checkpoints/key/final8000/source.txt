@@ -1,5 +1,0 @@
-key=final8000
-seed=42
-model_type=temporal_predictive_lstm_vel_token
-train_config=
-source_run=logs/skrl/hisaf_go2_avoidance_direct/2026-07-03_02-55-01_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env/checkpoints/best_agent.pt

@@ -1,3 +1,0 @@
-key=final8000_seed43
-seed=43
-source_run=logs/skrl/hisaf_go2_avoidance_direct/2026-08-02_23-17-24_ppo_torch_velhist_predictive_lstm_vel_token_1to8_balanced_8000iter_2048env_seed43/checkpoints/best_agent.pt

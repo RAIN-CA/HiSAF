@@ -1,5 +1,0 @@
-key=noroll
-seed=42
-model_type=temporal_predictive_lstm_configurable
-train_config=configs/experiments/ablation_no_future_rollout.yaml
-source_run=logs/skrl/hisaf_go2_avoidance_direct/2026-07-12_21-39-05_ppo_torch_ablation_no_future_rollout_8000/checkpoints/best_agent.pt

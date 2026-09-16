@@ -1,286 +1,0 @@
-============================================================
-[HiSAF] Start headless avoidance training
-TIME=2026-06-09T21:14:30+08:00
-HISAF_ROOT=/home/dion/workplace/HiSAF/hisaf
-ISAACLAB_ROOT=/isaac-sim/workplace/IsaacLab
-TASK_NAME=Isaac-HiSAF-Go2-Avoidance-Direct-v0
-NUM_ENVS=1024
-MAX_ITERATIONS=20
-RUN_NAME=hisaf_go2_avoidance_multimesh_1024env_20iter_20260609_211430
-LOG_FILE=/home/dion/workplace/HiSAF/hisaf/logs/hisaf_training/hisaf_go2_avoidance_multimesh_1024env_20iter_20260609_211430.log
-============================================================
-[HiSAF] Current task config lines:
-44:    episode_length_s = 30.0
-48:    action_space = 16
-51:    observation_space = 3074
-194:    locomotion_policy_path = "/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt"
-277:    radar_bev_use_multimesh_raycaster = True
-278:    radar_bev_fallback_to_scaffold = True
-297:        self.actions = torch.zeros(self.num_envs, self.cfg.action_space, device=self.device)
-411:        policy_path = Path(str(self.cfg.locomotion_policy_path)).expanduser()
-728:        if bool(self.cfg.radar_bev_use_multimesh_raycaster):
-734:                if not bool(self.cfg.radar_bev_fallback_to_scaffold):
-============================================================
-[HiSAF] Checking train.py args...
-============================================================
-                [--video_interval VIDEO_INTERVAL] [--num_envs NUM_ENVS]
-                [--task TASK] [--agent AGENT] [--seed SEED] [--distributed]
-                [--checkpoint CHECKPOINT] [--max_iterations MAX_ITERATIONS]
-                [--headless] [--livestream {0,1,2}] [--enable_cameras] [--xr]
-  --num_envs NUM_ENVS   Number of environments to simulate.
-  --task TASK           Name of the task.
-  --max_iterations MAX_ITERATIONS
-  --headless            Force display off at all times.
-                        experience file is determined based on the headless
-============================================================
-[HiSAF] Launching training...
-============================================================
-[HiSAF] Detected --max_iterations support. Using --max_iterations 20
-[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
-[INFO][AppLauncher]: Using device: cuda:0
-[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
-[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
-[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
-[HiSAF] max_iterations override: 20 rollouts: 32 => trainer.timesteps: 640
-[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
-Exact experiment name requested from command line: 2026-06-09_21-14-34_ppo_torch
-[2026-06-09 21:14:34,166][__main__][WARNING] - IO descriptors are only supported for manager based RL environments. No IO descriptors will be exported.
-
-[36m======================================================================================[0m
-[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-09_21-14-34.log[0m
-[36m======================================================================================[0m
-
-[33m21:14:34 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
-[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
-[38;20m[skrl:INFO] Seed: 42[0m
-[INFO]: Base environment:
-	Environment device    : cuda:0
-	Environment seed      : 42
-	Physics step-size     : 0.005
-	Rendering step-size   : 0.02
-	Environment step-size : 0.02
-[INFO]: Time taken for scene creation : 2.772634 seconds
-[INFO]: Scene manager:  <class InteractiveScene>
-	Number of environments: 1024
-	Environment spacing   : 4.0
-	Source prim name      : /World/envs/env_0
-	Global prim paths     : ['/World/ground']
-	Replicate physics     : True
-[INFO]: Starting the simulation. This may take a few seconds. Please wait...
-[INFO]: Time taken for simulation start : 1.843947 seconds
-[INFO]: Completed setting up the environment...
-[HiSAF] Loaded Go2 locomotion JIT policy: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
-[HiSAF] locomotion adapter loaded: mode=official_jit, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/isaaclab_native_go2_flat_1999iter_20260527_154902/exported/policy.pt
-[HiSAF] Installed Transformer Runner model patch
-==================================================
-Shared model (roles): ['policy', 'value']
-==================================================
-
-class SharedModel(GaussianMixin,DeterministicMixin, Model):
-    def __init__(self, observation_space, action_space, device):
-        Model.__init__(self, observation_space, action_space, device)
-        GaussianMixin.__init__(
-            self,
-            clip_actions=True,
-            clip_log_std=True,
-            min_log_std=-20.0,
-            max_log_std=2.0,
-            reduction="sum",
-            role="policy",
-        )
-        DeterministicMixin.__init__(self, clip_actions=False, role="value")
-
-        self.net_container = nn.Sequential(
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=128),
-            nn.ELU(),
-        )
-        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
-        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
-        self.value_layer = nn.LazyLinear(out_features=1)
-
-    def act(self, inputs, role):
-        if role == "policy":
-            return GaussianMixin.act(self, inputs, role)
-        elif role == "value":
-            return DeterministicMixin.act(self, inputs, role)
-    
-    def compute(self, inputs, role=""):
-        if role == "policy":
-            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-            net = self.net_container(states)
-            self._shared_output = net
-            output = self.policy_layer(net)
-            return output, self.log_std_parameter, {}
-        elif role == "value":
-            if self._shared_output is None:
-                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-                net = self.net_container(states)
-                shared_output = net
-            else:
-                shared_output = self._shared_output
-            self._shared_output = None
-            output = self.value_layer(shared_output)
-            return output, {}
-    
---------------------------------------------------
-[HiSAF] skrl generated model keys: ['agent']
-[HiSAF] HISAF_MODEL_TYPE=gru
-[HiSAF] Model class=HiSAFTemporalGRUSharedModel
-[HiSAF] Using HiSAF registry model for nested agent policy/value
-HiSAFTemporalGRUSharedModel(
-  (frame_encoder): MLPFrameEncoder(
-    (net): Sequential(
-      (0): Linear(in_features=256, out_features=128, bias=True)
-      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (2): ELU(alpha=1.0)
-      (3): Linear(in_features=128, out_features=128, bias=True)
-      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (5): ELU(alpha=1.0)
-    )
-  )
-  (goal_encoder): Sequential(
-    (0): Linear(in_features=2, out_features=64, bias=True)
-    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=64, out_features=64, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (temporal): GRU(128, 128, batch_first=True)
-  (post): Sequential(
-    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=192, out_features=192, bias=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=192, out_features=192, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (policy_layer): Linear(in_features=192, out_features=16, bias=True)
-  (value_layer): Linear(in_features=192, out_features=1, bias=True)
-)
-  0%|          | 0/640 [00:00<?, ?it/s]  0%|          | 1/640 [00:00<03:42,  2.87it/s]  1%|          | 6/640 [00:00<00:38, 16.52it/s]  2%|▏         | 13/640 [00:00<00:20, 31.26it/s]  3%|▎         | 20/640 [00:00<00:15, 41.16it/s]  4%|▍         | 27/640 [00:00<00:12, 48.36it/s]  5%|▌         | 33/640 [00:01<00:23, 25.72it/s]  6%|▋         | 40/640 [00:01<00:18, 32.66it/s]  7%|▋         | 47/640 [00:01<00:15, 39.35it/s]  8%|▊         | 54/640 [00:01<00:12, 45.43it/s] 10%|▉         | 61/640 [00:01<00:11, 50.67it/s] 11%|█         | 68/640 [00:02<00:18, 31.54it/s] 12%|█▏        | 75/640 [00:02<00:15, 37.57it/s] 13%|█▎        | 82/640 [00:02<00:12, 43.15it/s] 14%|█▍        | 89/640 [00:02<00:11, 47.75it/s] 15%|█▍        | 95/640 [00:02<00:10, 49.58it/s] 16%|█▌        | 101/640 [00:02<00:17, 30.35it/s] 17%|█▋        | 108/640 [00:02<00:14, 36.91it/s] 18%|█▊        | 115/640 [00:03<00:12, 43.00it/s] 19%|█▉        | 122/640 [00:03<00:10, 48.51it/s] 20%|██        | 129/640 [00:03<00:16, 31.34it/s] 21%|██▏       | 136/640 [00:03<00:13, 37.54it/s] 22%|██▏       | 143/640 [00:03<00:11, 43.29it/s] 23%|██▎       | 150/640 [00:03<00:10, 48.36it/s] 25%|██▍       | 157/640 [00:04<00:09, 52.45it/s] 26%|██▌       | 164/640 [00:04<00:14, 32.42it/s] 27%|██▋       | 171/640 [00:04<00:12, 38.07it/s] 28%|██▊       | 178/640 [00:04<00:10, 43.82it/s] 29%|██▉       | 185/640 [00:04<00:09, 48.51it/s] 30%|███       | 192/640 [00:05<00:14, 31.22it/s] 31%|███       | 199/640 [00:05<00:11, 36.88it/s] 32%|███▏      | 206/640 [00:05<00:10, 41.68it/s] 33%|███▎      | 213/640 [00:05<00:09, 46.16it/s] 34%|███▍      | 220/640 [00:05<00:08, 50.79it/s] 35%|███▌      | 226/640 [00:06<00:13, 30.51it/s] 36%|███▋      | 233/640 [00:06<00:11, 36.34it/s] 38%|███▊      | 240/640 [00:06<00:09, 42.41it/s] 39%|███▊      | 247/640 [00:06<00:08, 47.22it/s] 40%|███▉      | 254/640 [00:06<00:07, 51.01it/s] 41%|████      | 260/640 [00:06<00:12, 31.28it/s] 42%|████▏     | 267/640 [00:06<00:10, 36.96it/s] 43%|████▎     | 274/640 [00:07<00:08, 42.79it/s] 44%|████▍     | 280/640 [00:07<00:07, 45.73it/s] 45%|████▍     | 287/640 [00:07<00:07, 49.54it/s] 46%|████▌     | 293/640 [00:07<00:11, 30.33it/s] 47%|████▋     | 298/640 [00:07<00:10, 33.58it/s] 48%|████▊     | 305/640 [00:07<00:08, 39.37it/s] 49%|████▉     | 312/640 [00:08<00:07, 44.39it/s] 50%|████▉     | 318/640 [00:08<00:06, 47.65it/s] 51%|█████     | 324/640 [00:08<00:10, 29.82it/s] 52%|█████▏    | 331/640 [00:08<00:08, 36.24it/s] 53%|█████▎    | 338/640 [00:08<00:07, 42.06it/s] 54%|█████▍    | 344/640 [00:08<00:06, 45.23it/s] 55%|█████▍    | 351/640 [00:08<00:05, 50.19it/s] 56%|█████▌    | 357/640 [00:09<00:09, 30.51it/s] 57%|█████▋    | 364/640 [00:09<00:07, 36.83it/s] 58%|█████▊    | 371/640 [00:09<00:06, 42.62it/s] 59%|█████▉    | 377/640 [00:09<00:05, 45.16it/s] 60%|██████    | 384/640 [00:10<00:08, 29.91it/s] 61%|██████    | 391/640 [00:10<00:06, 36.10it/s] 62%|██████▏   | 398/640 [00:10<00:05, 41.94it/s] 63%|██████▎   | 405/640 [00:10<00:05, 46.64it/s] 64%|██████▍   | 411/640 [00:10<00:04, 48.48it/s] 65%|██████▌   | 417/640 [00:10<00:07, 30.23it/s] 66%|██████▋   | 424/640 [00:10<00:05, 36.49it/s] 67%|██████▋   | 431/640 [00:11<00:04, 42.59it/s] 68%|██████▊   | 438/640 [00:11<00:04, 47.47it/s] 69%|██████▉   | 444/640 [00:11<00:03, 49.48it/s] 70%|███████   | 450/640 [00:11<00:06, 30.29it/s] 71%|███████▏  | 457/640 [00:11<00:05, 35.73it/s] 72%|███████▏  | 463/640 [00:11<00:04, 40.06it/s] 73%|███████▎  | 470/640 [00:12<00:03, 45.36it/s] 75%|███████▍  | 477/640 [00:12<00:03, 50.31it/s] 75%|███████▌  | 483/640 [00:12<00:05, 30.62it/s] 77%|███████▋  | 490/640 [00:12<00:04, 36.80it/s] 78%|███████▊  | 497/640 [00:12<00:03, 42.11it/s] 79%|███████▊  | 503/640 [00:12<00:03, 45.26it/s] 80%|███████▉  | 510/640 [00:12<00:02, 49.99it/s] 81%|████████  | 516/640 [00:13<00:04, 30.05it/s] 82%|████████▏ | 522/640 [00:13<00:03, 34.95it/s] 83%|████████▎ | 529/640 [00:13<00:02, 40.96it/s] 84%|████████▍ | 536/640 [00:13<00:02, 46.68it/s] 85%|████████▍ | 542/640 [00:13<00:01, 49.19it/s] 86%|████████▌ | 548/640 [00:14<00:03, 30.06it/s] 87%|████████▋ | 555/640 [00:14<00:02, 36.15it/s] 88%|████████▊ | 562/640 [00:14<00:01, 42.25it/s] 89%|████████▉ | 569/640 [00:14<00:01, 46.98it/s] 90%|█████████ | 576/640 [00:14<00:02, 30.66it/s] 91%|█████████ | 582/640 [00:15<00:01, 34.53it/s] 92%|█████████▏| 589/640 [00:15<00:01, 39.95it/s] 93%|█████████▎| 596/640 [00:15<00:00, 44.77it/s] 94%|█████████▍| 603/640 [00:15<00:00, 48.76it/s] 95%|█████████▌| 609/640 [00:15<00:01, 29.99it/s] 96%|█████████▌| 615/640 [00:15<00:00, 34.86it/s] 97%|█████████▋| 621/640 [00:16<00:00, 39.26it/s] 98%|█████████▊| 628/640 [00:16<00:00, 44.23it/s] 99%|█████████▉| 634/640 [00:16<00:00, 46.23it/s]100%|██████████| 640/640 [00:16<00:00, 28.98it/s]100%|██████████| 640/640 [00:16<00:00, 38.48it/s]
-Training time: 17.61 seconds
-Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
-[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260609_211430.log
-2026-06-09T13:14:30Z [65ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
-2026-06-09T13:14:31Z [291ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
-2026-06-09T13:14:31Z [422ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
-2026-06-09T13:14:31Z [428ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
-2026-06-09T13:14:33Z [2,563ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-2026-06-09T13:14:33Z [2,563ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-
-|---------------------------------------------------------------------------------------------|
-| Driver Version: 550.107.02    | Graphics API: Vulkan
-|=============================================================================================|
-| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
-|     |                                  |        |     |            | Device-ID | UUID       |
-|     |                                  |        |     |            | Bus-ID    |            |
-|---------------------------------------------------------------------------------------------|
-| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
-|     |                                  |        |     |            | 2204      | afcb5f3e.. |
-|     |                                  |        |     |            | 1         |            |
-|---------------------------------------------------------------------------------------------|
-| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
-|     |                                  |        |     |            | 4680      | 86808046.. |
-|     |                                  |        |     |            | 0         |            |
-|=============================================================================================|
-| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-111-generic
-| Processor: 12th Gen Intel(R) Core(TM) i7-12700
-| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
-| Available Cores:  20 
-|---------------------------------------------------------------------------------------------|
-| Total Memory (MB): 39850 | Free Memory: 31024
-| Total Page/Swap (MB): 2047 | Free Page/Swap: 2047
-|---------------------------------------------------------------------------------------------|
-2026-06-09T13:14:33Z [2,658ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.
-2026-06-09T13:14:33Z [2,690ms] [Warning] [omni.kvdb.plugin] Disabling key-value database because another kit process is locking it
-============================================================
-[HiSAF] Training command finished
-TIME=2026-06-09T21:14:57+08:00
-LOG_FILE=/home/dion/workplace/HiSAF/hisaf/logs/hisaf_training/hisaf_go2_avoidance_multimesh_1024env_20iter_20260609_211430.log
-============================================================
-[HiSAF] Recent SKRL outputs:
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-43_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-43_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch/events.out.tfevents.1781009876.dion-3090.970181.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-57-52_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch/events.out.tfevents.1781009886.dion-3090.970453.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-02_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch/events.out.tfevents.1781009897.dion-3090.970729.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-12_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch/events.out.tfevents.1781009907.dion-3090.971007.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-23_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch/events.out.tfevents.1781009921.dion-3090.971297.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-38_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch/events.out.tfevents.1781009942.dion-3090.971624.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-58-58_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch/events.out.tfevents.1781009968.dion-3090.971971.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_20-59-24_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/checkpoints/agent_500.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/events.out.tfevents.1781010221.dion-3090.972470.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-03-35_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/checkpoints/agent_500.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/checkpoints/best_agent.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/events.out.tfevents.1781010247.dion-3090.972931.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-02_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/checkpoints/agent_500.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/checkpoints/best_agent.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/events.out.tfevents.1781010275.dion-3090.973422.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-04-30_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch/events.out.tfevents.1781010304.dion-3090.973899.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-05-00_ppo_torch/params/env.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/checkpoints
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/checkpoints/agent_500.pt
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/events.out.tfevents.1781010879.dion-3090.974625.0
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/params
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/params/agent.yaml
-/home/dion/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct/2026-06-09_21-14-34_ppo_torch/params/env.yaml

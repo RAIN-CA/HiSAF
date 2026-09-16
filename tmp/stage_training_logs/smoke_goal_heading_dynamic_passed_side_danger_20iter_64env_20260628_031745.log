@@ -1,249 +1,0 @@
-[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H  [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
-[INFO][AppLauncher]: Using device: cuda:0
-[INFO][AppLauncher]: Loading experience file: /isaac-sim/workplace/IsaacLab/apps/isaaclab.python.headless.kit
-[INFO]: Parsing configuration from: hisaf.tasks.direct.go2_avoidance.go2_avoidance_env:Go2AvoidanceEnvCfg
-[INFO]: Parsing configuration from: /isaac-sim/workplace/HiSAF/hisaf/source/hisaf/hisaf/tasks/direct/go2_avoidance/agents/skrl_ppo_cfg.yaml
-[HiSAF] max_iterations override: 20 rollouts: 32 => trainer.timesteps: 640
-[INFO] Logging experiment in directory: /isaac-sim/workplace/HiSAF/hisaf/logs/skrl/hisaf_go2_avoidance_direct
-Exact experiment name requested from command line: 2026-06-28_03-17-48_ppo_torch
-[HiSAF] HISAF_EXPERIMENT_SUFFIX=smoke_goal_heading_dynamic_passed_side_danger
-[2026-06-28 03:17:48,444][__main__][WARNING] - IO descriptors are only supported for manager based RL environments. No IO descriptors will be exported.
-
-[36m======================================================================================[0m
-[36m[1m[INFO][IsaacLab]: Logging to file: /tmp/isaaclab/logs/isaaclab_2026-06-28_03-17-48.log[0m
-[36m======================================================================================[0m
-
-[33m03:17:48 [simulation_context.py] WARNING: The `enable_external_forces_every_iteration` parameter in the PhysxCfg is set to False. If you are experiencing noisy velocities, consider enabling this flag. You may need to slightly increase the number of velocity iterations (setting it to 1 or 2 rather than 0), together with this flag, to improve the accuracy of velocity updates.[0m
-[38;20m[skrl:INFO] Environment wrapper: Isaac Lab (single-agent)[0m
-[38;20m[skrl:INFO] Seed: 42[0m
-[INFO]: Base environment:
-	Environment device    : cuda:0
-	Environment seed      : 42
-	Physics step-size     : 0.005
-	Rendering step-size   : 0.02
-	Environment step-size : 0.02
-[INFO]: Time taken for scene creation : 1.971830 seconds
-[INFO]: Scene manager:  <class InteractiveScene>
-	Number of environments: 64
-	Environment spacing   : 4.0
-	Source prim name      : /World/envs/env_0
-	Global prim paths     : ['/World/ground']
-	Replicate physics     : True
-[INFO]: Starting the simulation. This may take a few seconds. Please wait...
-[INFO]: Time taken for simulation start : 0.497045 seconds
-[INFO]: Completed setting up the environment...
-[HiSAF][LOCO_BRIDGE] Official JointPositionAction bridge initialized
-  joint_names: ['FL_hip_joint', 'FR_hip_joint', 'RL_hip_joint', 'RR_hip_joint', 'FL_thigh_joint', 'FR_thigh_joint', 'RL_thigh_joint', 'RR_thigh_joint', 'FL_calf_joint', 'FR_calf_joint', 'RL_calf_joint', 'RR_calf_joint']
-  joint_ids: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-  action_dim: 12
-  scale: 0.25
-  preserve_order: False
-  clip: None
-[HiSAF] RSL-RL ActorCritic signature: (obs: 'TensorDict', obs_groups: 'dict[str, list[str]]', num_actions: 'int', actor_obs_normalization: 'bool' = False, critic_obs_normalization: 'bool' = False, actor_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], critic_hidden_dims: 'tuple[int] | list[int]' = [256, 256, 256], activation: 'str' = 'elu', init_noise_std: 'float' = 1.0, noise_std_type: 'str' = 'scalar', state_dependent_std: 'bool' = False, **kwargs: 'dict[str, Any]') -> 'None'
-[HiSAF] Trying new ActorCritic API: tensordict_vector_policy_critic
-[HiSAF] Trying new ActorCritic API: tensordict_batched_policy_critic
-Actor MLP: MLP(
-  (0): Linear(in_features=48, out_features=128, bias=True)
-  (1): ELU(alpha=1.0)
-  (2): Linear(in_features=128, out_features=128, bias=True)
-  (3): ELU(alpha=1.0)
-  (4): Linear(in_features=128, out_features=128, bias=True)
-  (5): ELU(alpha=1.0)
-  (6): Linear(in_features=128, out_features=12, bias=True)
-)
-Critic MLP: MLP(
-  (0): Linear(in_features=48, out_features=128, bias=True)
-  (1): ELU(alpha=1.0)
-  (2): Linear(in_features=128, out_features=128, bias=True)
-  (3): ELU(alpha=1.0)
-  (4): Linear(in_features=128, out_features=128, bias=True)
-  (5): ELU(alpha=1.0)
-  (6): Linear(in_features=128, out_features=1, bias=True)
-)
-[HiSAF] RSL-RL load_state_dict returned bool: True
-[HiSAF] Loaded Go2 RSL-RL locomotion checkpoint: /home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
-[HiSAF] RSL-RL locomotion policy class: ActorCritic
-[HiSAF] locomotion adapter loaded: mode=rsl_rl_checkpoint, path=/home/dion/workplace/HiSAF/hisaf/third_party/go2_locomotion/hisaf_go2_flat_bidirectional_3ms_best_model48750_20260624/checkpoints/best.pt
-[HiSAF] Installed Transformer Runner model patch
-==================================================
-Shared model (roles): ['policy', 'value']
-==================================================
-
-class SharedModel(GaussianMixin,DeterministicMixin, Model):
-    def __init__(self, observation_space, action_space, device):
-        Model.__init__(self, observation_space, action_space, device)
-        GaussianMixin.__init__(
-            self,
-            clip_actions=True,
-            clip_log_std=True,
-            min_log_std=-20.0,
-            max_log_std=2.0,
-            reduction="sum",
-            role="policy",
-        )
-        DeterministicMixin.__init__(self, clip_actions=False, role="value")
-
-        self.net_container = nn.Sequential(
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=256),
-            nn.ELU(),
-            nn.LazyLinear(out_features=128),
-            nn.ELU(),
-        )
-        self.policy_layer = nn.LazyLinear(out_features=self.num_actions)
-        self.log_std_parameter = nn.Parameter(torch.full(size=(self.num_actions,), fill_value=0.0), requires_grad=True)
-        self.value_layer = nn.LazyLinear(out_features=1)
-
-    def act(self, inputs, role):
-        if role == "policy":
-            return GaussianMixin.act(self, inputs, role)
-        elif role == "value":
-            return DeterministicMixin.act(self, inputs, role)
-    
-    def compute(self, inputs, role=""):
-        if role == "policy":
-            states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-            taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-            net = self.net_container(states)
-            self._shared_output = net
-            output = self.policy_layer(net)
-            return output, self.log_std_parameter, {}
-        elif role == "value":
-            if self._shared_output is None:
-                states = unflatten_tensorized_space(self.observation_space, inputs.get("states"))
-                taken_actions = unflatten_tensorized_space(self.action_space, inputs.get("taken_actions"))
-                net = self.net_container(states)
-                shared_output = net
-            else:
-                shared_output = self._shared_output
-            self._shared_output = None
-            output = self.value_layer(shared_output)
-            return output, {}
-    
---------------------------------------------------
-[HiSAF] skrl generated model keys: ['agent']
-[HiSAF] HISAF_MODEL_TYPE=temporal_predictive_lstm
-[HiSAF] Model class=HiSAFPredictiveLSTMSharedModel
-[HiSAF] Using HiSAF registry model for nested agent policy/value
-HiSAFPredictiveLSTMSharedModel(
-  (frame_encoder): MLPFrameEncoder(
-    (net): Sequential(
-      (0): Linear(in_features=256, out_features=128, bias=True)
-      (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (2): ELU(alpha=1.0)
-      (3): Linear(in_features=128, out_features=128, bias=True)
-      (4): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-      (5): ELU(alpha=1.0)
-    )
-  )
-  (goal_encoder): Sequential(
-    (0): Linear(in_features=2, out_features=64, bias=True)
-    (1): LayerNorm((64,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=64, out_features=64, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (bev_input_proj): Sequential(
-    (0): Linear(in_features=128, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-  )
-  (goal_query_proj): Sequential(
-    (0): Linear(in_features=64, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): ELU(alpha=1.0)
-  )
-  (history_lstm): LSTM(128, 128, batch_first=True)
-  (future_input_proj): Sequential(
-    (0): Linear(in_features=384, out_features=128, bias=True)
-    (1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (2): GELU(approximate='none')
-  )
-  (future_cell): LSTMCell(128, 128)
-  (future_frame_head): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=256, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=256, out_features=256, bias=True)
-  )
-  (current_obs_state_proj): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=128, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=128, out_features=128, bias=True)
-  )
-  (future_rollout_state_proj): Sequential(
-    (0): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=128, out_features=128, bias=True)
-    (2): GELU(approximate='none')
-    (3): Linear(in_features=128, out_features=128, bias=True)
-  )
-  (decision_decoder): TransformerDecoder(
-    (layers): ModuleList(
-      (0): TransformerDecoderLayer(
-        (self_attn): MultiheadAttention(
-          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
-        )
-        (multihead_attn): MultiheadAttention(
-          (out_proj): NonDynamicallyQuantizableLinear(in_features=128, out_features=128, bias=True)
-        )
-        (linear1): Linear(in_features=128, out_features=256, bias=True)
-        (dropout): Dropout(p=0.0, inplace=False)
-        (linear2): Linear(in_features=256, out_features=128, bias=True)
-        (norm1): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (norm2): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (norm3): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-        (dropout1): Dropout(p=0.0, inplace=False)
-        (dropout2): Dropout(p=0.0, inplace=False)
-        (dropout3): Dropout(p=0.0, inplace=False)
-      )
-    )
-  )
-  (decision_memory_norm): LayerNorm((128,), eps=1e-05, elementwise_affine=True)
-  (post): Sequential(
-    (0): LayerNorm((192,), eps=1e-05, elementwise_affine=True)
-    (1): Linear(in_features=192, out_features=192, bias=True)
-    (2): ELU(alpha=1.0)
-    (3): Linear(in_features=192, out_features=192, bias=True)
-    (4): ELU(alpha=1.0)
-  )
-  (policy_layer): Linear(in_features=192, out_features=9, bias=True)
-  (value_layer): Linear(in_features=192, out_features=1, bias=True)
-)
-[HiSAF] Installed skrl Memory.add_samples None debug patch
-  0%|          | 0/640 [00:00<?, ?it/s]  0%|          | 1/640 [00:00<03:28,  3.06it/s]  1%|          | 7/640 [00:00<00:31, 19.91it/s]  2%|▏         | 14/640 [00:00<00:18, 34.50it/s]  3%|▎         | 21/640 [00:00<00:14, 44.00it/s]  4%|▍         | 28/640 [00:00<00:12, 50.99it/s]  5%|▌         | 34/640 [00:01<00:18, 33.46it/s]  7%|▋         | 42/640 [00:01<00:14, 41.90it/s]  8%|▊         | 49/640 [00:01<00:12, 47.34it/s]  9%|▉         | 56/640 [00:01<00:11, 52.74it/s] 10%|▉         | 63/640 [00:01<00:10, 56.78it/s] 11%|█         | 70/640 [00:01<00:13, 43.33it/s] 12%|█▏        | 77/640 [00:01<00:11, 48.62it/s] 13%|█▎        | 84/640 [00:01<00:10, 52.73it/s] 14%|█▍        | 91/640 [00:02<00:09, 55.66it/s] 15%|█▌        | 98/640 [00:02<00:12, 42.70it/s] 16%|█▋        | 105/640 [00:02<00:11, 48.26it/s] 18%|█▊        | 112/640 [00:02<00:10, 52.69it/s] 19%|█▊        | 119/640 [00:02<00:09, 55.63it/s] 20%|█▉        | 126/640 [00:02<00:08, 58.42it/s] 21%|██        | 133/640 [00:02<00:11, 44.60it/s] 22%|██▏       | 139/640 [00:03<00:10, 46.74it/s] 23%|██▎       | 147/640 [00:03<00:09, 53.02it/s] 24%|██▍       | 154/640 [00:03<00:08, 56.74it/s] 25%|██▌       | 161/640 [00:03<00:10, 44.94it/s] 26%|██▋       | 168/640 [00:03<00:09, 49.60it/s] 28%|██▊       | 176/640 [00:03<00:08, 54.93it/s] 29%|██▊       | 183/640 [00:03<00:07, 57.88it/s] 30%|██▉       | 190/640 [00:03<00:07, 59.60it/s] 31%|███       | 197/640 [00:04<00:09, 46.16it/s] 32%|███▏      | 204/640 [00:04<00:08, 51.01it/s] 33%|███▎      | 212/640 [00:04<00:07, 56.29it/s] 34%|███▍      | 219/640 [00:04<00:07, 57.77it/s] 35%|███▌      | 226/640 [00:04<00:09, 44.24it/s] 37%|███▋      | 234/640 [00:04<00:08, 50.49it/s] 38%|███▊      | 242/640 [00:05<00:07, 54.29it/s] 39%|███▉      | 250/640 [00:05<00:06, 58.18it/s] 40%|████      | 257/640 [00:05<00:08, 44.75it/s] 41%|████▏     | 264/640 [00:05<00:07, 49.19it/s] 42%|████▏     | 271/640 [00:05<00:06, 53.54it/s] 43%|████▎     | 278/640 [00:05<00:06, 56.37it/s] 45%|████▍     | 285/640 [00:05<00:06, 59.07it/s] 46%|████▌     | 292/640 [00:06<00:07, 45.55it/s] 47%|████▋     | 299/640 [00:06<00:06, 49.68it/s] 48%|████▊     | 306/640 [00:06<00:06, 52.46it/s] 49%|████▉     | 313/640 [00:06<00:05, 55.27it/s] 50%|█████     | 320/640 [00:06<00:07, 43.16it/s] 51%|█████     | 327/640 [00:06<00:06, 47.25it/s] 52%|█████▏    | 333/640 [00:06<00:06, 48.92it/s] 53%|█████▎    | 340/640 [00:06<00:05, 52.42it/s] 54%|█████▍    | 347/640 [00:07<00:05, 56.31it/s] 55%|█████▌    | 353/640 [00:07<00:06, 43.24it/s] 56%|█████▋    | 360/640 [00:07<00:05, 48.12it/s] 57%|█████▋    | 367/640 [00:07<00:05, 52.26it/s] 58%|█████▊    | 374/640 [00:07<00:04, 54.56it/s] 60%|█████▉    | 381/640 [00:07<00:04, 56.81it/s] 60%|██████    | 387/640 [00:07<00:05, 43.43it/s] 61%|██████▏   | 393/640 [00:08<00:05, 46.12it/s] 62%|██████▏   | 399/640 [00:08<00:04, 48.71it/s] 63%|██████▎   | 406/640 [00:08<00:04, 51.98it/s] 65%|██████▍   | 413/640 [00:08<00:04, 55.09it/s] 65%|██████▌   | 419/640 [00:08<00:05, 41.56it/s] 67%|██████▋   | 426/640 [00:08<00:04, 46.84it/s] 68%|██████▊   | 433/640 [00:08<00:04, 50.80it/s] 69%|██████▉   | 440/640 [00:08<00:03, 53.87it/s] 70%|██████▉   | 447/640 [00:09<00:03, 56.11it/s] 71%|███████   | 453/640 [00:09<00:04, 42.70it/s] 72%|███████▏  | 460/640 [00:09<00:03, 47.09it/s] 73%|███████▎  | 466/640 [00:09<00:03, 49.88it/s] 74%|███████▍  | 473/640 [00:09<00:03, 54.21it/s] 75%|███████▌  | 480/640 [00:09<00:03, 42.59it/s] 76%|███████▌  | 486/640 [00:09<00:03, 46.27it/s] 77%|███████▋  | 493/640 [00:10<00:02, 51.29it/s] 78%|███████▊  | 500/640 [00:10<00:02, 55.00it/s] 79%|███████▉  | 507/640 [00:10<00:02, 57.96it/s] 80%|████████  | 514/640 [00:10<00:02, 44.35it/s] 81%|████████▏ | 521/640 [00:10<00:02, 49.84it/s] 82%|████████▎ | 528/640 [00:10<00:02, 53.80it/s] 84%|████████▎ | 535/640 [00:10<00:01, 56.52it/s] 85%|████████▍ | 542/640 [00:10<00:01, 58.70it/s] 86%|████████▌ | 549/640 [00:11<00:02, 45.41it/s] 87%|████████▋ | 556/640 [00:11<00:01, 49.50it/s] 88%|████████▊ | 563/640 [00:11<00:01, 52.55it/s] 89%|████████▉ | 569/640 [00:11<00:01, 53.55it/s] 90%|█████████ | 576/640 [00:11<00:01, 41.07it/s] 91%|█████████ | 583/640 [00:11<00:01, 46.76it/s] 92%|█████████▏| 590/640 [00:11<00:00, 50.83it/s] 93%|█████████▎| 596/640 [00:12<00:00, 52.48it/s] 94%|█████████▍| 603/640 [00:12<00:00, 55.09it/s] 95%|█████████▌| 609/640 [00:12<00:00, 42.30it/s] 96%|█████████▋| 616/640 [00:12<00:00, 47.62it/s] 97%|█████████▋| 623/640 [00:12<00:00, 51.81it/s] 98%|█████████▊| 630/640 [00:12<00:00, 55.31it/s]100%|█████████▉| 637/640 [00:12<00:00, 57.84it/s]100%|██████████| 640/640 [00:13<00:00, 49.07it/s]
-Training time: 13.3 seconds
-Loading user config located at: '/home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/data/Kit/Isaac-Sim/5.1/user.config.json'
-[Info] [carb] Logging to file: /home/dion/miniconda3/envs/env_isaaclab/lib/python3.11/site-packages/isaacsim/kit/logs/Kit/Isaac-Sim/5.1/kit_20260628_031745.log
-2026-06-27T19:17:45Z [63ms] [Warning] [omni.usd_config.extension] Enable omni.materialx.libs extension to use MaterialX
-2026-06-27T19:17:45Z [280ms] [Warning] [omni.platforminfo.plugin] failed to open the default display.  Can't verify X Server version.
-2026-06-27T19:17:45Z [409ms] [Warning] [carb] Acquiring non optional plugin interface which is not listed as dependency: [omni::physx::IPhysxBenchmarks v1.0] (plugin: <default plugin>), by client: omni.physics.physx.plugin. Add it to CARB_PLUGIN_IMPL_DEPS() macro of a client.
-2026-06-27T19:17:45Z [415ms] [Warning] [omni.isaac.dynamic_control] omni.isaac.dynamic_control is deprecated as of Isaac Sim 4.5. No action is needed from end-users.
-2026-06-27T19:17:47Z [2,383ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-2026-06-27T19:17:47Z [2,384ms] [Warning] [gpu.foundation.plugin] Skipping unsupported non-NVIDIA GPU: Intel(R) UHD Graphics 770 (ADL-S GT1)
-
-|---------------------------------------------------------------------------------------------|
-| Driver Version: 550.107.02    | Graphics API: Vulkan
-|=============================================================================================|
-| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
-|     |                                  |        |     |            | Device-ID | UUID       |
-|     |                                  |        |     |            | Bus-ID    |            |
-|---------------------------------------------------------------------------------------------|
-| 0   | NVIDIA GeForce RTX 3090          | Yes: 0 |     | 24822   MB | 10de      | 0          |
-|     |                                  |        |     |            | 2204      | afcb5f3e.. |
-|     |                                  |        |     |            | 1         |            |
-|---------------------------------------------------------------------------------------------|
-| 1   | Intel(R) UHD Graphics 770 (ADL.. |        |     | 29888   MB | 8086      | 0          |
-|     |                                  |        |     |            | 4680      | 86808046.. |
-|     |                                  |        |     |            | 0         |            |
-|=============================================================================================|
-| OS: 22.04.5 LTS (Jammy Jellyfish) ubuntu, Version: 22.04.5, Kernel: 6.8.0-124-generic
-| Processor: 12th Gen Intel(R) Core(TM) i7-12700
-| Bare Metal Cores: 12 | Bare Metal Logical Cores: 24
-| Available Cores:  20 
-|---------------------------------------------------------------------------------------------|
-| Total Memory (MB): 39850 | Free Memory: 36038
-| Total Page/Swap (MB): 2047 | Free Page/Swap: 2043
-|---------------------------------------------------------------------------------------------|
-2026-06-27T19:17:47Z [2,488ms] [Warning] [gpu.foundation.plugin] CPU performance profile is set to powersave. This profile sets the CPU to the lowest frequency reducing performance.

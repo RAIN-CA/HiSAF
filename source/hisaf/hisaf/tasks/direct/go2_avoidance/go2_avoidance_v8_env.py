@@ -44,6 +44,10 @@ from .go2_avoidance_env import (
     Go2AvoidanceVelHistoryScn16DiagonalRandomOracleEnvCfg,
     Go2AvoidanceVelHistoryScn17HeadonRandomOracleEnvCfg,
     Go2AvoidanceVelHistoryScn18CurveRandomOracleEnvCfg,
+    SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL,
+    SCENARIO_MULTI_DYNAMIC_CROSSING_2,
+    SCENARIO_MULTI_DYNAMIC_CROSSING_3,
+    SCENARIO_DYNAMIC_GATED_CROSSING,
 )
 
 V8_WINDOW_HALF = 4.0
@@ -93,6 +97,24 @@ def _v8_lidar_cfg() -> MultiMeshRayCasterCfg:
             ),
         ],
     )
+
+
+def _v8_lidar_cfg_multi(count: int) -> MultiMeshRayCasterCfg:
+    """Fresh sensor cfg for the multi-mover scenarios: _v8_lidar_cfg plus the extra movers
+    that actually exist for this obstacle count (Obstacle1 when count>=2, Obstacle2 when
+    count>=3). Listing a prim that is not created makes the ray caster raise by design."""
+    cfg = _v8_lidar_cfg()
+    extra = ["/World/envs/env_.*/Obstacle1"] if count == 2 else ["/World/envs/env_.*/Obstacle1", "/World/envs/env_.*/Obstacle2"]
+    cfg.mesh_prim_paths = list(cfg.mesh_prim_paths) + [
+        MultiMeshRayCasterCfg.RaycastTargetCfg(
+            prim_expr=e,
+            is_shared=False,
+            merge_prim_meshes=True,
+            track_mesh_transforms=True,
+        )
+        for e in extra
+    ]
+    return cfg
 
 
 # --------------------------------------------------------------------------- training task
@@ -150,6 +172,54 @@ class Go2AvoidanceV8Scn16OracleEnvCfg(Go2AvoidanceVelHistoryScn16DiagonalRandomO
     v8_lidar_dropout_prob = 0.0
     v8_scan_check_every = 0
     hisaf_lidar = _v8_lidar_cfg()
+
+
+@configclass
+class Go2AvoidanceV8Scn19OccludedOracleEnvCfg(Go2AvoidanceV8Scn16OracleEnvCfg):
+    """Scn19: occluded single-sided diagonal crosser under V8 perception (eval-only).
+    Same collision-point math as scn16; mover enters from +y only, spawning outside a
+    3-cylinder shoulder fence (HISAF_OCC_FENCE_Y<=0 disables; _X0/_DX set the span) so the
+    approach is briefly visible, then hidden, then re-emerges close to the crossing."""
+    force_scenario = SCENARIO_DYNAMIC_OCCLUDED_DIAGONAL
+    dynamic_obstacle_min_speed = 1.6
+    dynamic_obstacle_max_speed = 1.8
+    diagonal_random_angle_min_deg = 5.0
+    diagonal_random_angle_max_deg = 15.0
+    scn_collision_radius = 0.25
+    occluded_spawn_y_abs = 2.6
+
+
+@configclass
+class Go2AvoidanceV8Scn9MultiOracleEnvCfg(Go2AvoidanceV8Scn16OracleEnvCfg):
+    """Scn9: TWO simultaneous edge-crossing movers under V8 lidar perception (eval-only).
+    Extra movers Obstacle1 exists only here (count=2); the sensor gets a fresh cfg with
+    the extra targets so the ray caster actually sees them."""
+    force_scenario = SCENARIO_MULTI_DYNAMIC_CROSSING_2
+    multi_dynamic_enabled = True
+    multi_dynamic_obstacle_count = 2
+    hisaf_lidar = _v8_lidar_cfg_multi(2)
+
+
+@configclass
+class Go2AvoidanceV8Scn10MultiOracleEnvCfg(Go2AvoidanceV8Scn16OracleEnvCfg):
+    """Scn10: THREE simultaneous edge-crossing movers under V8 lidar perception."""
+    force_scenario = SCENARIO_MULTI_DYNAMIC_CROSSING_3
+    multi_dynamic_enabled = True
+    multi_dynamic_obstacle_count = 3
+    hisaf_lidar = _v8_lidar_cfg_multi(3)
+
+
+@configclass
+class Go2AvoidanceV8Scn20GatedOracleEnvCfg(Go2AvoidanceV8Scn16OracleEnvCfg):
+    """Scn20: mirrored diagonal crosser through a two-post static gate at the collision
+    point (eval-only). Narrow angle + small disc keep the mover's mouth-crossing inside
+    the gate; posts via HISAF_GATE_X/HISAF_GATE_HALF (<=0 disables, C0 control)."""
+    force_scenario = SCENARIO_DYNAMIC_GATED_CROSSING
+    dynamic_obstacle_min_speed = 1.6
+    dynamic_obstacle_max_speed = 1.8
+    diagonal_random_angle_min_deg = 5.0
+    diagonal_random_angle_max_deg = 15.0
+    scn_collision_radius = 0.25
 
 
 @configclass

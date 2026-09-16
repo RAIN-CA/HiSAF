@@ -277,6 +277,78 @@ def _clone_actions_for_hold(actions: Any) -> Any:
     return actions
 
 
+def _hisaf_fixed_logits(num_envs: int, device, vx_id: int, vy_id: int, wz_id: int) -> torch.Tensor:
+    """9-D HiSAF logits selecting one vx/vy/wz class each (env decodes by per-group argmax).
+    NOTE: an all-zero vector is NOT neutral -- the env tie-break bias decodes zeros as FORWARD."""
+    a = torch.zeros(int(num_envs), 9, device=device, dtype=torch.float32)
+    a[:, int(vx_id)] = 1.0
+    a[:, 3 + int(vy_id)] = 1.0
+    a[:, 6 + int(wz_id)] = 1.0
+    return a
+
+
+class _HisafActionDelayFifo:
+    """Per-env action FIFO (ring buffer [d, N, A]) for inference-latency injection.
+
+    HISAF_EVAL_ACTION_DELAY=d: the policy is still queried EVERY step, but the action
+    EXECUTED at step t is the one computed at step t-d (VLA-style pipelined latency;
+    contrast with --action_hold which lowers the decision rate). While an env has fewer
+    than d decisions in flight (first d steps after reset) the neutral STOP action is
+    executed: explicit stop logits, because all-zero logits decode as FORWARD.
+    reset(done_mask) restarts the warm-up of envs that were reset inside env.step()
+    (DirectRLEnv.step resets done envs before computing the returned obs, so done_mask
+    marks exactly the envs whose next obs is the first frame of a new episode). One
+    global ring pointer suffices: d steps after a reset every slot of that env holds a
+    new-episode decision. Buffers are created OUTSIDE torch.inference_mode because
+    reset() runs outside it (in-place edits of inference tensors would raise there)."""
+
+    def __init__(self, delay: int, num_envs: int, device, neutral: torch.Tensor):
+        self.d = int(delay)
+        self.neutral = neutral.detach().clone().to(device=device, dtype=torch.float32)
+        self.buf = self.neutral.view(1, 1, -1).repeat(self.d, int(num_envs), 1)
+        self.count = torch.zeros(int(num_envs), dtype=torch.long, device=device)
+        self.ptr = 0
+
+    def push_pop(self, actions: torch.Tensor) -> torch.Tensor:
+        if not torch.is_tensor(actions):
+            raise RuntimeError("[HiSAF][Eval] action delay supports tensor actions only")
+        if not tuple(actions.shape) == tuple(self.buf.shape[1:]):
+            raise RuntimeError(
+                f"[HiSAF][Eval] action delay shape mismatch {tuple(actions.shape)} vs {tuple(self.buf.shape[1:])}"
+            )
+        old = self.buf[self.ptr].clone()
+        self.buf[self.ptr].copy_(actions.detach().to(dtype=self.buf.dtype))
+        self.ptr = (self.ptr + 1) % self.d
+        ready = (self.count >= self.d).unsqueeze(-1)
+        self.count += 1
+        return torch.where(ready, old, self.neutral.unsqueeze(0).expand_as(old))
+
+    def reset(self, done_mask: torch.Tensor):
+        if done_mask is None or done_mask.numel() == 0:
+            return
+        m = done_mask.to(device=self.count.device).bool().reshape(-1)
+        if not m.numel() == self.count.numel():
+            return
+        self.count[m] = 0
+
+
+def _hisaf_make_baseline_policy(name: str, raw_env):
+    """HISAF_EVAL_POLICY selector (anything but 'model' skips the skrl runner/checkpoint).
+    external  : env decides (e.g. REASAN task), logits are ignored -> zeros
+    noadapter : planner pass-through, forward / no lateral / yaw per HISAF_YAW_CONTROL_MODE
+    apf | vo  : privileged classical baselines from hisaf.baselines.classical_policies"""
+    n = int(raw_env.num_envs)
+    dev = raw_env.device
+    if name == "external":
+        z = torch.zeros(n, 9, device=dev, dtype=torch.float32)
+        return lambda obs: z
+    if name == "noadapter":
+        a = _hisaf_fixed_logits(n, dev, 2, 1, 1)
+        return lambda obs: a
+    from hisaf.baselines.classical_policies import make_policy
+    return make_policy(name, raw_env)
+
+
 def _safe_float_attr(obj: Any, name: str, default: float = 0.0) -> float:
     val = getattr(obj, name, default)
     if torch.is_tensor(val):
@@ -806,8 +878,13 @@ class _HisafRolloutProbe:
 
 @hydra_task_config(args_cli.task, agent_cfg_entry_point)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, experiment_cfg: dict):
+    _hisaf_eval_policy = (os.environ.get("HISAF_EVAL_POLICY", "model").strip().lower() or "model")
+    _hisaf_action_delay = int((os.environ.get("HISAF_EVAL_ACTION_DELAY", "0").strip() or "0"))
+    if _hisaf_action_delay < 0:
+        raise ValueError(f"HISAF_EVAL_ACTION_DELAY must be >= 0, got {_hisaf_action_delay}")
+
     checkpoint = Path(args_cli.checkpoint).expanduser().resolve()
-    if not checkpoint.exists():
+    if _hisaf_eval_policy == "model" and not checkpoint.exists():
         raise FileNotFoundError(f"Checkpoint not found: {checkpoint}")
 
     if args_cli.seed == -1:
@@ -821,7 +898,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
 
     _apply_hisaf_temporal_env_overrides(env_cfg)
 
-    log_dir = checkpoint.parent.parent
+    if _hisaf_eval_policy == "model":
+        log_dir = checkpoint.parent.parent
+    else:
+        log_dir = Path(args_cli.output_json).expanduser().resolve().parent
     env_cfg.log_dir = str(log_dir)
 
     env = gym.make(args_cli.task, cfg=env_cfg)
@@ -836,22 +916,30 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     experiment_cfg["agent"]["experiment"]["write_interval"] = 0
     experiment_cfg["agent"]["experiment"]["checkpoint_interval"] = 0
 
-    _install_hisaf_registry_runner_patch()
-    runner = Runner(env, experiment_cfg)
-
-    print(f"[HiSAF][Eval] Loading checkpoint: {checkpoint}")
-    runner.agent.load(str(checkpoint))
-    runner.agent.set_running_mode("eval")
-
     _probe_model = None
-    try:
-        _pm = getattr(runner.agent, "models", None)
-        if isinstance(_pm, dict):
-            _probe_model = _pm.get("policy")
-        if _probe_model is None:
-            _probe_model = getattr(runner.agent, "policy", None)
-    except Exception:
-        _probe_model = None
+    _agent = None
+    _hisaf_baseline_policy = None
+    if _hisaf_eval_policy == "model":
+        _install_hisaf_registry_runner_patch()
+        runner = Runner(env, experiment_cfg)
+
+        print(f"[HiSAF][Eval] Loading checkpoint: {checkpoint}")
+        runner.agent.load(str(checkpoint))
+        runner.agent.set_running_mode("eval")
+        _agent = runner.agent
+
+        try:
+            _pm = getattr(_agent, "models", None)
+            if isinstance(_pm, dict):
+                _probe_model = _pm.get("policy")
+            if _probe_model is None:
+                _probe_model = getattr(_agent, "policy", None)
+        except Exception:
+            _probe_model = None
+    else:
+        runner = None
+        _hisaf_baseline_policy = _hisaf_make_baseline_policy(_hisaf_eval_policy, raw_env)
+        print(f"[HiSAF][Eval] policy override ENABLED: HISAF_EVAL_POLICY={_hisaf_eval_policy} (skrl runner and checkpoint skipped)")
     rollout_probe = _HisafRolloutProbe(_probe_model)
     rollout_probe.try_enable()
 
@@ -888,7 +976,11 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     _figcam_n = int(os.environ.get("HISAF_FIGURE_CAM_N", "6"))
     _figcam_out = os.environ.get("HISAF_FIGURE_CAM_OUT", "outputs/v6_eval/figure_shots")
     _figcam_cool = int(os.environ.get("HISAF_FIGURE_CAM_COOLDOWN", "60"))
+    _figcam_trig_d = float(os.environ.get("HISAF_FIGURE_CAM_TRIGGER_DIST", "0"))  # >0: shoot only when robot-obstacle dist <= this (m)
     _figcam_state = {"done": 0, "active": None, "last": -1000000000}
+    _figcam_pev = int(os.environ.get("HISAF_FIGURE_CAM_PHOTO_EVERY", "10"))   # steps between photos
+    _figcam_pn = int(os.environ.get("HISAF_FIGURE_CAM_PHOTO_N", "6"))         # photos per shot
+    _figcam_amode = os.environ.get("HISAF_FIGURE_CAM_ARROWS_MODE", "late" if os.environ.get("HISAF_FIGURE_CAM_ARROWS_LATE", "0") == "1" else "always")  # always | late | first
     if _figcam:
         os.makedirs(_figcam_out, exist_ok=True)
         print(f"[HiSAF][FigCam] figure camera hook ENABLED -> {_figcam_out}")
@@ -902,6 +994,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
     if _hisaf_velprobe:
         print("[HiSAF][VelProbe] hidden-state velocity decodability dump ENABLED")
 
+    _fc_probe = None
+    _fc_probe_on = os.environ.get("HISAF_FORECAST_PROBE", "0") == "1"
+    _ext_mode = os.environ.get("HISAF_EXT_MAPS", "gt").strip().lower()
+    _ext_builder = None
     _hisaf_oracle_hook = os.environ.get("HISAF_EVAL_ORACLE_HOOK", "0") == "1"
     # Oracle tail geometry, derived from the task instead of hard-coded. The old
     # literals (5120 / 5 / 1024 / 5123) silently assumed K=5 on a 32x32 grid; on
@@ -919,13 +1015,60 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             + f" k={_oracle_k} cells={_oracle_cells} tail_dim={_oracle_dim}"
         )
 
+    _ep_steps = torch.zeros(int(raw_env.num_envs), dtype=torch.long, device=raw_env.device)  # steps since reset
+    eval_done_steps_sum = 0.0
+    eval_success_steps_sum = 0.0
+    _ra_filter = None
+    _ra_path = os.environ.get("HISAF_EVAL_RA_FILTER", "").strip()
+    if _ra_path and _hisaf_eval_policy == "model":
+        from hisaf.baselines.ra_filter import RAFilter
+        _ra_eps_env = os.environ.get("HISAF_RA_EPS", "").strip()
+        _ra_filter = RAFilter(_ra_path, raw_env, eps=(float(_ra_eps_env) if _ra_eps_env else None))
+        print(f"[HiSAF][Eval] RA safety filter ENABLED: {_ra_path} eps={_ra_filter.eps} sectors={_ra_filter.sectors}")
+    _delay_fifo = None
+    _env_dt_ms = float(getattr(raw_env.cfg.sim, "dt", 0.005)) * float(getattr(raw_env.cfg, "decimation", 4)) * 1000.0
+    if _hisaf_action_delay > 0:
+        _delay_fifo = _HisafActionDelayFifo(
+            delay=_hisaf_action_delay,
+            num_envs=int(raw_env.num_envs),
+            device=raw_env.device,
+            neutral=_hisaf_fixed_logits(1, raw_env.device, 1, 1, 1)[0],  # STOP: zero vx / zero vy / zero wz
+        )
+        print(
+            f"[HiSAF][Eval] action delay ENABLED d={_hisaf_action_delay} ({_env_dt_ms * _hisaf_action_delay:.0f} ms)"
+            " | decision every step, execute d-step-old action | warm-up = STOP logits | per-env FIFO re-warmed on reset"
+        )
+        if action_hold > 1:
+            print(f"[HiSAF][Eval][WARN] action delay combined with action_hold={action_hold} (non-pipelined emulation)")
+
     start_time = time.time()
 
     for step in range(int(args_cli.steps)):
         with torch.inference_mode():
             if cached_actions is None or (step % action_hold) == 0:
-                if _hisaf_oracle_hook and torch.is_tensor(obs) and obs.ndim == 2 and int(obs.shape[-1]) >= _oracle_min_obs:
-                    _pol = getattr(runner.agent, "policy", None)
+                if (not _ext_mode == "gt") and torch.is_tensor(obs) and obs.ndim == 2:
+                    _pol_x = getattr(_agent, "policy", None)
+                    if _pol_x is not None and hasattr(_pol_x, "_v61_advect"):
+                        if _ext_builder is None:
+                            from hisaf.learning.forecast_probe import ForecastProbe
+                            _ext_builder = ForecastProbe(
+                                _pol_x, _oracle_k, int(os.environ.get("HISAF_ROLLOUT_INTERVAL_STEPS", "10")),
+                                _oracle_cells,
+                                (float(env_cfg.radar_bev_x_min), float(env_cfg.radar_bev_x_max),
+                                 float(env_cfg.radar_bev_y_min), float(env_cfg.radar_bev_y_max)),
+                                obs.device, max_envs=int(obs.shape[0]))
+                            print(f"[HiSAF][Eval] external maps = {_ext_mode.upper()} injected into the frozen policy")
+                        if _ext_mode == "persist":
+                            _pol_x._hisaf_external_maps = _ext_builder.persist_maps(obs).detach()
+                        elif _ext_mode == "cv":
+                            _qx = raw_env.robot.data.root_quat_w
+                            _yawx = torch.atan2(2.0 * (_qx[:, 0] * _qx[:, 3] + _qx[:, 1] * _qx[:, 2]),
+                                                1.0 - 2.0 * (_qx[:, 2] ** 2 + _qx[:, 3] ** 2))
+                            _posex = torch.stack([raw_env.robot.data.root_pos_w[:, 0],
+                                                  raw_env.robot.data.root_pos_w[:, 1], _yawx], dim=-1)
+                            _pol_x._hisaf_external_maps = _ext_builder.cv_maps(obs, _posex).detach()
+                if _hisaf_oracle_hook and _ext_mode == "gt" and torch.is_tensor(obs) and obs.ndim == 2 and int(obs.shape[-1]) >= _oracle_min_obs:
+                    _pol = getattr(_agent, "policy", None)
                     if _pol is not None:
                         _pol_cells = int(getattr(_pol, "num_cells", 0) or 0)
                         if _pol_cells > 0 and not _pol_cells == _oracle_cells:
@@ -937,15 +1080,45 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                         _pol._hisaf_external_maps = (
                             obs[:, -_oracle_dim:].reshape(obs.shape[0], _oracle_k, _oracle_cells).detach()
                         )
-                outputs = runner.agent.act(obs, timestep=0, timesteps=0)
-                if hasattr(env, "possible_agents"):
-                    actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
+                if _agent is not None:
+                    outputs = _agent.act(obs, timestep=0, timesteps=0)
+                    if hasattr(env, "possible_agents"):
+                        actions = {a: outputs[-1][a].get("mean_actions", outputs[0][a]) for a in env.possible_agents}
+                    else:
+                        actions = outputs[-1].get("mean_actions", outputs[0])
+                    if _ra_filter is not None and torch.is_tensor(actions) and torch.is_tensor(obs):
+                        actions = _ra_filter(obs, actions)
                 else:
-                    actions = outputs[-1].get("mean_actions", outputs[0])
+                    actions = _hisaf_baseline_policy(obs)
                 cached_actions = _clone_actions_for_hold(actions)
                 policy_query_count += 1
                 rollout_probe.capture(obs)
-                if _figcam and _figcam_state["done"] < _figcam_n and _figcam_state["active"] is None and (step - _figcam_state["last"]) >= _figcam_cool:
+                if _fc_probe_on and torch.is_tensor(obs) and obs.ndim == 2:
+                    _pol_fc = getattr(_agent, "policy", None)
+                    if _pol_fc is not None and hasattr(_pol_fc, "_v61_advect"):
+                        if _fc_probe is None:
+                            from hisaf.learning.forecast_probe import ForecastProbe
+                            _fc_itv = int(os.environ.get("HISAF_ROLLOUT_INTERVAL_STEPS", "10"))
+                            _fc_probe = ForecastProbe(
+                                _pol_fc, _oracle_k, _fc_itv, _oracle_cells,
+                                (float(env_cfg.radar_bev_x_min), float(env_cfg.radar_bev_x_max),
+                                 float(env_cfg.radar_bev_y_min), float(env_cfg.radar_bev_y_max)),
+                                obs.device, max_envs=int(os.environ.get("HISAF_FORECAST_PROBE_ENVS", "128")))
+                            print(f"[HiSAF][Forecast] probe ENABLED k={_oracle_k} interval={_fc_itv} "
+                                  f"cells={_oracle_cells} envs={_fc_probe.max_envs}")
+                        _q = raw_env.robot.data.root_quat_w
+                        _yaw = torch.atan2(2.0 * (_q[:, 0] * _q[:, 3] + _q[:, 1] * _q[:, 2]),
+                                           1.0 - 2.0 * (_q[:, 2] ** 2 + _q[:, 3] ** 2))
+                        _pose = torch.stack([raw_env.robot.data.root_pos_w[:, 0],
+                                             raw_env.robot.data.root_pos_w[:, 1], _yaw], dim=-1)
+                        _fc_probe.step(step, obs, _pose, getattr(_pol_fc, "_hisaf_external_maps", None))
+                _fig_dist_ok = True
+                if _figcam and _figcam_trig_d > 0.0:
+                    _u2d = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
+                    _opw = getattr(_u2d, "obstacle_pos_w", None)
+                    if _opw is not None:
+                        _fig_dist_ok = float(torch.norm(_opw[0, :2] - _u2d.robot.data.root_pos_w[0, :2])) <= _figcam_trig_d
+                if _figcam and _fig_dist_ok and _figcam_state["done"] < _figcam_n and _figcam_state["active"] is None and (step - _figcam_state["last"]) >= _figcam_cool:
                     _u2 = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
                     _cam = getattr(_u2, "topdown_camera", None)
                     if _cam is not None and torch.is_tensor(obs):
@@ -953,12 +1126,28 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                         _rp = _u2.robot.data.root_pos_w[0]
                         _yq = float(_u2._get_yaw_from_quat_wxyz(_u2.robot.data.root_quat_w)[0])
                         _cy = _m.cos(_yq / 2.0); _sy = _m.sin(_yq / 2.0)
-                        _cp = _m.cos(_m.pi / 4.0); _sp = _m.sin(_m.pi / 4.0)
-                        _pos = torch.tensor([[float(_rp[0]), float(_rp[1]), 6.0]], device=_u2.device)
-                        _quat = torch.tensor([[_cy * _cp, -_sy * _sp, _cy * _sp, _sy * _cp]], device=_u2.device)
+                        if os.environ.get("HISAF_FIGURE_CAM_VIEW", "topdown") == "oblique":
+                            # right-side oblique view: camera at body-frame (0, -4.5, 3.2), looking at the robot (pitch ~35 deg)
+                            _dy, _dz = -6.5, 5.5
+                            _op = getattr(_u2, "obstacle_pos_w", None)
+                            _mx = 0.5 * (float(_rp[0]) + float(_op[0, 0])) if _op is not None else float(_rp[0])
+                            _my = 0.5 * (float(_rp[1]) + float(_op[0, 1])) if _op is not None else float(_rp[1])
+                            _pos = torch.tensor([[_mx, _my + _dy, _dz]], device=_u2.device)  # world-aligned, centred on robot-obstacle midpoint
+                            if _figcam_amode in ("late", "first"):
+                                for _an in ("_fig_robot_arrow", "_fig_obs_arrow"):
+                                    _mk = getattr(_u2, _an, None)
+                                    if _mk is not None:
+                                        _mk.set_visibility(_figcam_amode == "first")   # late: first photo without arrows; first: with arrows
+                            _a = _m.pi / 2.0; _b = _m.atan2(_dz, -_dy)  # fixed heading: look along +y, image x = world x
+                            _ca = _m.cos(_a / 2.0); _sa = _m.sin(_a / 2.0); _cb = _m.cos(_b / 2.0); _sb = _m.sin(_b / 2.0)
+                            _quat = torch.tensor([[_ca * _cb, -_sa * _sb, _ca * _sb, _sa * _cb]], device=_u2.device)
+                        else:
+                            _cp = _m.cos(_m.pi / 4.0); _sp = _m.sin(_m.pi / 4.0)
+                            _pos = torch.tensor([[float(_rp[0]), float(_rp[1]), 6.0]], device=_u2.device)
+                            _quat = torch.tensor([[_cy * _cp, -_sy * _sp, _cy * _sp, _sy * _cp]], device=_u2.device)
                         _cam.set_world_poses(_pos, _quat, convention="world")
                         _o3 = obs if obs.ndim == 2 else obs.reshape(obs.shape[0], -1)
-                        _pol3 = getattr(runner.agent, "policy", None)
+                        _pol3 = getattr(_agent, "policy", None)
                         _act0 = {"t0": step, "j": 0, "photos": [],
                                  "C": _o3[0, : rollout_probe.num_cells].detach().float().cpu().numpy().copy(),
                                  "T": None, "P": None, "FLOW": None, "ALPHA": None,
@@ -974,7 +1163,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                 if _hisaf_velprobe:
                     try:
                         _u = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
-                        _pol2 = getattr(runner.agent, "policy", None)
+                        _pol2 = getattr(_agent, "policy", None)
                         _h = getattr(_pol2, "_last_current_obs_hidden", None) if _pol2 is not None else None
                         if _h is not None:
                             _yaw2 = _u._get_yaw_from_quat_wxyz(_u.robot.data.root_quat_w)
@@ -995,7 +1184,11 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             else:
                 actions = _clone_actions_for_hold(cached_actions)
 
+            if _delay_fifo is not None:
+                actions = _delay_fifo.push_pop(actions)
+
             obs, rewards, terminated, truncated, infos = env.step(actions)
+            _ep_steps += 1
             _ps_step(raw_env)
 
         reward_sum += _tensor_sum(rewards)
@@ -1015,10 +1208,12 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         else:
             done_mask = terminated_mask | truncated_mask
 
+        if _delay_fifo is not None:
+            _delay_fifo.reset(done_mask)
         rollout_probe.update(obs, done_mask)
         if _figcam and _figcam_state["active"] is not None:
             _act = _figcam_state["active"]
-            if (step - _act["t0"]) == _act["j"] * 10:
+            if (step - _act["t0"]) == _act["j"] * _figcam_pev:
                 _u4 = raw_env.unwrapped if hasattr(raw_env, "unwrapped") else raw_env
                 _cam4 = getattr(_u4, "topdown_camera", None)
                 _ph = None
@@ -1028,19 +1223,35 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
                     except Exception as _fe:
                         print(f"[HiSAF][FigCam] grab failed: {_fe}")
                 _act["photos"].append(_ph)
+                try:
+                    _act.setdefault("acts", []).append(actions[0].detach().cpu().numpy() if torch.is_tensor(actions) else None)
+                    _act.setdefault("cols", []).append(bool(getattr(_u4, "_last_collision")[0]))
+                except Exception as _re:
+                    print(f"[HiSAF][FigCam] record failed: {_re}")
                 _act["j"] += 1
-                if _act["j"] >= 6:
+                if _act["j"] == 1 and _figcam_amode in ("late", "first"):
+                    for _an in ("_fig_robot_arrow", "_fig_obs_arrow"):
+                        _mk = getattr(_u4, _an, None)
+                        if _mk is not None:
+                            _mk.set_visibility(_figcam_amode == "late")    # late: arrows on after photo 1; first: arrows off after photo 1
+                if _act["j"] >= _figcam_pn:
                     import numpy as _fnp
                     _sid = _figcam_state["done"]
                     _kw = {"C": _act["C"], "pose": _fnp.array(_act["pose"], dtype=_fnp.float32)}
                     for _kn in ("T", "P", "FLOW", "ALPHA"):
                         if _act[_kn] is not None:
                             _kw[_kn] = _act[_kn]
+                    import numpy as _np_rec
+                    _acts = [a for a in _act.get("acts", []) if a is not None]
+                    if len(_acts) == _figcam_pn:
+                        _kw["ACTIONS"] = _np_rec.stack(_acts, axis=0)
+                    if _act.get("cols"):
+                        _kw["COLLIDED_WINDOW"] = _np_rec.array(any(_act["cols"])); _kw["COLLISION_AT_END"] = _np_rec.array(_act["cols"][-1])
                     _phs = [p for p in _act["photos"] if p is not None]
-                    if len(_phs) == 6:
+                    if len(_phs) == _figcam_pn:
                         _kw["PHOTOS"] = _fnp.stack(_phs, axis=0)
                     _fnp.savez_compressed(os.path.join(_figcam_out, f"shot_{_sid:03d}.npz"), **_kw)
-                    print(f"[HiSAF][FigCam] saved shot {_sid} (photos={len(_phs)}/6)")
+                    print(f"[HiSAF][FigCam] saved shot {_sid} (photos={len(_phs)}/{_figcam_pn})")
                     _figcam_state["done"] += 1
                     _figcam_state["last"] = step
                     _figcam_state["active"] = None
@@ -1065,6 +1276,11 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
             success = reached_goal & (~collision) & (~success_out_of_road) & (~fall_down)
             road_offset_ratio = _raw_float_attr_flat(raw_env, "_last_road_offset_ratio", done_mask, default=0.0)
 
+            if _ep_steps.numel() == done_mask.numel():
+                _dm_dev = done_mask.to(_ep_steps.device)
+                eval_done_steps_sum += float(_ep_steps[_dm_dev].sum().cpu().item())
+                eval_success_steps_sum += float(_ep_steps[_dm_dev & success.to(_ep_steps.device)].sum().cpu().item())
+                _ep_steps[_dm_dev] = 0
             eval_done_count += float(done_mask.float().sum().cpu().item())
             eval_success_count += float((success & done_mask).float().sum().cpu().item())
             eval_goal_reach_success_count += float((goal_reach_success & done_mask).float().sum().cpu().item())
@@ -1131,6 +1347,15 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "num_envs": int(args_cli.num_envs),
         "steps": int(args_cli.steps),
         "action_hold": action_hold,
+        "action_delay_steps": int(_hisaf_action_delay),
+        "action_delay_ms": float(_env_dt_ms * _hisaf_action_delay),
+        "eval_policy": _hisaf_eval_policy,
+        "ra_filter": _ra_path,
+        "ra_intervention_rate": float(_ra_filter.intervention_rate()) if _ra_filter is not None else 0.0,
+        "done_steps_sum": float(eval_done_steps_sum),
+        "success_steps_sum": float(eval_success_steps_sum),
+        "episode_len_s_mean": float(eval_done_steps_sum / max(eval_done_count, 1.0) * _env_dt_ms / 1000.0),
+        "success_time_to_goal_s_mean": float(eval_success_steps_sum / max(eval_success_count, 1.0) * _env_dt_ms / 1000.0),
         "policy_query_count": policy_query_count,
         "seed": args_cli.seed,
         "elapsed_s": elapsed_s,
@@ -1179,6 +1404,11 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, expe
         "danger_zone_rate": _safe_float_attr(raw_env, "hisaf_danger_zone_rate", 0.0),
         "interaction_zone_rate": _safe_float_attr(raw_env, "hisaf_interaction_zone_rate", 0.0),
     }
+
+    if _fc_probe is not None:
+        result["forecast_probe"] = _fc_probe.summary()
+        print("[HiSAF][Forecast] per-horizon map error (target = observed BEV k steps later, warped back)")
+        print(_fc_probe.table())
 
     out_path = Path(args_cli.output_json).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)

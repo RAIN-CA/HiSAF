@@ -1,2 +1,0 @@
-[3gH    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H    H [INFO] Using python from: /home/dion/miniconda3/envs/env_isaaclab/bin/python
-/home/dion/miniconda3/envs/env_isaaclab/bin/python: can't open file '/isaac-sim/workplace/HiSAF/hisaf/scripts/reinforcement_learning/rsl_rl/train.py': [Errno 2] No such file or directory

@@ -1,2 +1,0 @@
-label,success,goal_reach_success,collision,raw_out_of_road,termination_out_of_road,success_out_of_road,fall,near_danger,danger_zone,mean_reward
-final8000,0.986328125,0.986328125,0.01171875,0.001953125,0.001953125,0.001953125,0.0,,,3.84263357303571
